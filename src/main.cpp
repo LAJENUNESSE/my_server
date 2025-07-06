@@ -4,7 +4,6 @@
 #include "spdlog/spdlog.h"
 #include <string>
 
-// 连接建立和断开时的回调
 void onConnection(const std::shared_ptr<TcpConnection> &conn)
 {
     if (conn->connected())
@@ -17,12 +16,22 @@ void onConnection(const std::shared_ptr<TcpConnection> &conn)
     }
 }
 
-// 可读写事件回调
-void onMessage(const std::shared_ptr<TcpConnection> &conn, const char *buf, size_t len)
+// 【修改】使用速率限制的可读事件回调
+void onMessage(const std::shared_ptr<TcpConnection> &conn, Buffer *buf)
 {
-    std::string message(buf, len);
+    // 检查是否被速率限制
+    if (conn->isRateLimited())
+    {
+        spdlog::warn("Connection {} is rate limited. Message dropped.", conn->name());
+        conn->send("Request too frequent! Please try again later.\r\n");
+        buf->retrieveAll(); // 丢弃缓冲区中的数据
+        return;
+    }
+
+    std::string message = buf->retrieveAllAsString();
     spdlog::info("Received message from {}: {}", conn->name(), message);
-    // 实现 echo 服务，将收到的消息原样发回
+
+    // 实现 echo 服务
     conn->send(message);
 }
 
@@ -30,19 +39,13 @@ int main()
 {
     EventLoop loop;
     InetAddress listenAddr(8888);
-    TcpServer server(&loop, listenAddr, "EchoServer-01");
+    TcpServer server(&loop, listenAddr, "RateLimit-EchoServer");
 
-    // 注册回调函数
     server.setConnectionCallback(onConnection);
     server.setMessageCallback(onMessage);
-
-    // 设置合适的 loop 线程数量
     server.setThreadNum(3);
-
-    // 开启服务器
     server.start();
 
-    // 开启底层 EventLoop 的循环
     loop.loop();
 
     return 0;

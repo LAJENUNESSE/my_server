@@ -28,6 +28,7 @@ add_executable(my_server_app
     src/net/TcpConnection.cpp   
     src/net/TcpServer.cpp   
     src/net/EventLoopThreadPool.cpp
+    src/net/Buffer.cpp
 )
 # 添加头文件搜索路径
 target_include_directories(my_server_app PRIVATE 

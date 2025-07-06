@@ -18,8 +18,11 @@ TcpConnection::TcpConnection(EventLoop *loop,
       socket_(new Socket(sockfd)),
       channel_(new Channel(loop, sockfd)),
       localAddr_(localAddr),
-      peerAddr_(peerAddr)
+      peerAddr_(peerAddr),
+      // 初始化令牌桶：容量为 10 个令牌，每秒生成 2 个
+      tokenBucket_(10.0, 2.0)
 {
+    // ... 构造函数体内的代码不变 ...
     channel_->setReadCallback(std::bind(&TcpConnection::handleRead, this));
     channel_->setWriteCallback(std::bind(&TcpConnection::handleWrite, this));
     channel_->setCloseCallback(std::bind(&TcpConnection::handleClose, this));
@@ -38,14 +41,12 @@ void TcpConnection::send(const std::string &buf)
 {
     if (state_ == kConnected)
     {
-        // 【关键修复】确保在正确的线程中发送数据
         if (loop_->isInLoopThread())
         {
             sendInLoop(buf.c_str(), buf.size());
         }
         else
         {
-            // 使用 runInLoop 切换到正确的线程
             loop_->runInLoop(std::bind(&TcpConnection::sendInLoop, this, buf.c_str(), buf.size()));
         }
     }
@@ -63,7 +64,8 @@ void TcpConnection::sendInLoop(const void *data, size_t len)
         return;
     }
 
-    if (!channel_->isWriting() && outputBuffer_.empty())
+    // 如果 output buffer 中没有待发送数据，直接 write
+    if (!channel_->isWriting() && outputBuffer_.readableBytes() == 0)
     {
         nwrote = ::write(channel_->fd(), data, len);
         if (nwrote >= 0)
@@ -75,7 +77,7 @@ void TcpConnection::sendInLoop(const void *data, size_t len)
             }
         }
         else
-        {
+        { // nwrote < 0
             nwrote = 0;
             if (errno != EWOULDBLOCK)
             {
@@ -88,6 +90,7 @@ void TcpConnection::sendInLoop(const void *data, size_t len)
         }
     }
 
+    // 如果一次没有发送完，或者之前就有待发数据，则将剩余数据保存到 outputBuffer_，并注册写事件
     if (!faultError && remaining > 0)
     {
         outputBuffer_.append(static_cast<const char *>(data) + nwrote, remaining);
@@ -110,7 +113,7 @@ void TcpConnection::shutdown()
 void TcpConnection::shutdownInLoop()
 {
     if (!channel_->isWriting())
-    {
+    { // 如果 outputBuffer_ 中的数据已经全部发送完成
         socket_->shutdownWrite();
     }
 }
@@ -137,11 +140,12 @@ void TcpConnection::connectDestroyed()
 
 void TcpConnection::handleRead()
 {
-    char buf[65536];
-    ssize_t n = ::read(channel_->fd(), buf, sizeof(buf));
+    int savedErrno = 0;
+    ssize_t n = inputBuffer_.readFd(channel_->fd(), &savedErrno);
     if (n > 0)
     {
-        messageCallback_(shared_from_this(), buf, n);
+        // 【修改】调用新的 MessageCallback，传入 buffer
+        messageCallback_(shared_from_this(), &inputBuffer_);
     }
     else if (n == 0)
     {
@@ -149,7 +153,8 @@ void TcpConnection::handleRead()
     }
     else
     {
-        errno = 0; // Clear errno
+        errno = savedErrno;
+        spdlog::error("TcpConnection::handleRead");
         handleError();
     }
 }
@@ -158,11 +163,12 @@ void TcpConnection::handleWrite()
 {
     if (channel_->isWriting())
     {
-        ssize_t n = ::write(channel_->fd(), outputBuffer_.c_str(), outputBuffer_.size());
+        int savedErrno = 0;
+        ssize_t n = outputBuffer_.writeFd(channel_->fd(), &savedErrno);
         if (n > 0)
         {
-            outputBuffer_.erase(0, n);
-            if (outputBuffer_.empty())
+            outputBuffer_.retrieve(n);
+            if (outputBuffer_.readableBytes() == 0)
             {
                 channel_->disableWriting();
                 if (writeCompleteCallback_)
