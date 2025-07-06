@@ -4,6 +4,7 @@
 #include "net/TcpConnection.h" // 包含了 Buffer.h
 #include "base/Config.h"
 #include "spdlog/spdlog.h"
+#include "net/HttpRequest.h"
 #include <string>
 
 // 【补全】连接建立和断开时的回调函数
@@ -20,14 +21,12 @@ void onConnection(const std::shared_ptr<TcpConnection> &conn)
 }
 
 // 【补全】可读事件回调函数
-void onMessage(const std::shared_ptr<TcpConnection> &conn, Buffer *buf)
+void onMessage(const std::shared_ptr<TcpConnection> &conn, const HttpRequest &req)
 {
-    // 从 buffer 中取出所有可读数据
-    std::string message = buf->retrieveAllAsString();
-    spdlog::info("Received message from {}: {}", conn->name(), message);
-
-    // 实现 echo 服务，将收到的消息原样发回
-    conn->send(message);
+    spdlog::info("Received HttpRequest:");
+    spdlog::info("Method: {}", req.method()); // 之后我们会把枚举转成字符串
+    spdlog::info("Path: {}", req.path());
+    spdlog::info("Version: {}", req.getVersion()); // 同上
 }
 
 int main(int argc, char *argv[])
@@ -39,13 +38,13 @@ int main(int argc, char *argv[])
 
     // 使用配置中的端口
     InetAddress listenAddr(Config::instance().getPort());
-    TcpServer server(&loop, listenAddr, "MultiThread-EchoServer");
+    TcpServer server(&loop, listenAddr, "Http-Server");
 
     server.setConnectionCallback(onConnection);
     server.setMessageCallback(onMessage);
 
     // 【关键修改】设置为 0，强制使用单线程模式进行调试
-    //server.setThreadNum(0);
+    // server.setThreadNum(0);
 
     // 设置线程数为 3，使用 3 个线程来进行测试
     server.setThreadNum(3);

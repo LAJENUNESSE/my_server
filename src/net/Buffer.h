@@ -84,7 +84,25 @@ public:
     // 通过 fd 发送数据
     ssize_t writeFd(int fd, int *saveErrno);
 
+    const char *findCRLF() const
+    {
+        const char *crlf = std::search(peek(), beginWrite(), kCRLF, kCRLF + 2);
+        return crlf == beginWrite() ? nullptr : crlf;
+    }
+
+    const char *findCRLF(const char *start) const
+    {
+        const char *crlf = std::search(start, beginWrite(), kCRLF, kCRLF + 2);
+        return crlf == beginWrite() ? nullptr : crlf;
+    }
+
+    void retrieveUntil(const char *end)
+    {
+        retrieve(end - peek());
+    }
+
 private:
+    static const char kCRLF[];
     char *begin() { return &*buffer_.begin(); }
     const char *begin() const { return &*buffer_.begin(); }
     char *beginWrite() { return begin() + writerIndex_; }

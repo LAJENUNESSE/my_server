@@ -144,7 +144,21 @@ void TcpConnection::handleRead()
     ssize_t n = inputBuffer_.readFd(channel_->fd(), &savedErrno);
     if (n > 0)
     {
-        messageCallback_(shared_from_this(), &inputBuffer_);
+        // 【修改】调用 HttpContext 进行解析
+        if (!context_.parseRequest(&inputBuffer_))
+        {
+            send("HTTP/1.1 400 Bad Request\r\n\r\n");
+            shutdown();
+        }
+
+        // 如果解析完成一个完整的请求
+        if (context_.gotAll())
+        {
+            // 调用上层设置的回调
+            messageCallback_(shared_from_this(), context_.request());
+            // 解析完成后重置 HttpContext，以便处理下一个请求
+            context_.reset();
+        }
     }
     else if (n == 0)
     {

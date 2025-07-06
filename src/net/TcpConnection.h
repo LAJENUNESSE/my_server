@@ -10,6 +10,8 @@
 #include <atomic>
 #include <functional>
 
+#include "HttpContext.h"
+
 class EventLoop;
 
 class TcpConnection : public std::enable_shared_from_this<TcpConnection>
@@ -19,7 +21,9 @@ public:
     using ConnectionCallback = std::function<void(const std::shared_ptr<TcpConnection> &)>;
     using CloseCallback = std::function<void(const std::shared_ptr<TcpConnection> &)>;
     using WriteCompleteCallback = std::function<void(const std::shared_ptr<TcpConnection> &)>;
-    using MessageCallback = std::function<void(const std::shared_ptr<TcpConnection> &, Buffer *buf)>;
+    // using MessageCallback = std::function<void(const std::shared_ptr<TcpConnection> &, Buffer *buf)>;
+    // 【修改】MessageCallback 的签名，传递 HttpRequest 对象
+    using MessageCallback = std::function<void(const std::shared_ptr<TcpConnection>&, const HttpRequest&)>;
 
     TcpConnection(EventLoop *loop,
                   const std::string &name,
@@ -48,7 +52,6 @@ public:
     bool isRateLimited() { return !tokenBucket_.consume(); }
 
 private:
-    // ... (私有函数和大部分成员变量不变)
     enum StateE
     {
         kDisconnected,
@@ -81,4 +84,6 @@ private:
 
     // 【新增】每个连接一个令牌桶
     TokenBucket tokenBucket_;
+    // 【新增】每个连接都有一个 HttpContext 用于解析
+    HttpContext context_;
 };

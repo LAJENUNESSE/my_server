@@ -29,6 +29,8 @@ add_executable(my_server_app
     src/net/TcpConnection.cpp
     src/net/TcpServer.cpp
     src/net/Buffer.cpp
+    src/net/HttpRequest.cpp   # <-- 【新增】
+    src/net/HttpContext.cpp   # <-- 【新增】
 )
 
 target_include_directories(my_server_app PRIVATE 
