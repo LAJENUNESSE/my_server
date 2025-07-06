@@ -1,3 +1,7 @@
+# 【终极绝招】在项目最开始就引入 vcpkg 工具链
+# 这一行必须在 project() 命令之前
+set(CMAKE_TOOLCHAIN_FILE /home/liu69/vcpkg/scripts/buildsystems/vcpkg.cmake)
+
 cmake_minimum_required(VERSION 3.20)
 project(my_server CXX)
 
@@ -41,7 +45,7 @@ enable_testing()
 
 add_executable(my_server_tests
     tests/thread_pool_test.cpp
-    src/base/thread_pool/ThreadPool.cpp # 【已修正这里的路径】
+    src/base/thread_pool/ThreadPool.cpp
 )
 
 target_include_directories(my_server_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
