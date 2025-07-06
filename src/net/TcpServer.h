@@ -5,7 +5,6 @@
 #include "InetAddress.h"
 #include "EventLoopThreadPool.h"
 #include "TcpConnection.h"
-
 #include <functional>
 #include <string>
 #include <memory>
@@ -20,7 +19,7 @@ public:
     enum Option
     {
         kNoReusePort,
-        kReusePort,
+        kReusePort
     };
 
     TcpServer(EventLoop *loop, const InetAddress &listenAddr, const std::string &nameArg, Option option = kNoReusePort);
@@ -32,15 +31,11 @@ public:
     void setWriteCompleteCallback(const TcpConnection::WriteCompleteCallback &cb) { writeCompleteCallback_ = cb; }
 
     void setThreadNum(int numThreads);
-
     void start();
 
 private:
-    // 在 baseLoop 中执行
     void newConnection(int sockfd, const InetAddress &peerAddr);
-    // 在 baseLoop 中执行
     void removeConnection(const std::shared_ptr<TcpConnection> &conn);
-    // 在 baseLoop 中执行
     void removeConnectionInLoop(const std::shared_ptr<TcpConnection> &conn);
 
     using ConnectionMap = std::map<std::string, std::shared_ptr<TcpConnection>>;
