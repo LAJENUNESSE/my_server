@@ -1,13 +1,14 @@
 #include "net/TcpServer.h"
 #include "net/EventLoop.h"
 #include "net/InetAddress.h"
-#include "net/TcpConnection.h" // 包含了 Buffer.h
+#include "net/TcpConnection.h"
+#include "net/HttpRequest.h"
+#include "net/HttpResponse.h"
 #include "base/Config.h"
 #include "spdlog/spdlog.h"
-#include "net/HttpRequest.h"
 #include <string>
+#include <functional>
 
-// 【补全】连接建立和断开时的回调函数
 void onConnection(const std::shared_ptr<TcpConnection> &conn)
 {
     if (conn->connected())
@@ -20,38 +21,63 @@ void onConnection(const std::shared_ptr<TcpConnection> &conn)
     }
 }
 
-// 【补全】可读事件回调函数
-void onMessage(const std::shared_ptr<TcpConnection> &conn, const HttpRequest &req)
+// HTTP 请求到来的回调
+void onHttpRequest(const std::shared_ptr<TcpConnection> &conn, const HttpRequest &req)
 {
-    spdlog::info("Received HttpRequest:");
-    spdlog::info("Method: {}", static_cast<int>(req.method())); // 【修改】enum 强制转换成 int 进行打印操作
-    spdlog::info("Path: {}", req.path());
-    spdlog::info("Version: {}", static_cast<int>(req.getVersion())); // 同上
+    const std::string &path = req.path();
+    spdlog::info("Receive request for path: {}", path);
+
+    HttpResponse response(false); // 默认非关闭连接
+
+    if (path == "/")
+    {
+        response.setStatusCode(HttpResponse::k200Ok);
+        response.setStatusMessage("OK");
+        response.setContentType("text/html; charset=utf-8");
+        std::string body = "<html><head><title>my_server</title></head>"
+                           "<body><h1>Hello, World!</h1>"
+                           "<p>This is your C++ server.</p></body></html>";
+        response.setBody(body);
+    }
+    else if (path == "/hello")
+    {
+        response.setStatusCode(HttpResponse::k200Ok);
+        response.setStatusMessage("OK");
+        response.setContentType("text/plain");
+        response.setBody("hello, world!\n");
+    }
+    else
+    {
+        response.setStatusCode(HttpResponse::k404NotFound);
+        response.setStatusMessage("Not Found");
+        response.setCloseConnection(true); // 404 后关闭连接
+        response.setBody("<html><body><h1>404 - Not Found</h1></body></html>");
+    }
+
+    Buffer buf;
+    response.appendToBuffer(&buf);
+    conn->send(buf.retrieveAllAsString());
+
+    if (response.closeConnection())
+    {
+        conn->shutdown();
+    }
 }
 
 int main(int argc, char *argv[])
 {
-    // 程序启动时加载配置文件
     Config::instance().load("server.json");
 
     EventLoop loop;
-
-    // 使用配置中的端口
     InetAddress listenAddr(Config::instance().getPort());
-    TcpServer server(&loop, listenAddr, "Http-Server");
+    TcpServer server(&loop, listenAddr, "HttpServer");
 
     server.setConnectionCallback(onConnection);
-    server.setMessageCallback(onMessage);
+    // 【修改】回调函数改为 onHttpRequest
+    server.setMessageCallback(std::bind(&onHttpRequest, std::placeholders::_1, std::placeholders::_2));
 
-    // 【关键修改】设置为 0，强制使用单线程模式进行调试
-    // server.setThreadNum(0);
-
-    // 设置线程数为 3，使用 3 个线程来进行测试
-    server.setThreadNum(3);
-    // 开启服务器
+    server.setThreadNum(Config::instance().getThreadNum());
     server.start();
-
-    // 开启底层 EventLoop 的循环
     loop.loop();
 
     return 0;

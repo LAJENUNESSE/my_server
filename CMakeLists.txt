@@ -31,6 +31,7 @@ add_executable(my_server_app
     src/net/Buffer.cpp
     src/net/HttpRequest.cpp   # <-- 【新增】
     src/net/HttpContext.cpp   # <-- 【新增】
+    src/net/HttpResponse.cpp
 )
 
 target_include_directories(my_server_app PRIVATE 
