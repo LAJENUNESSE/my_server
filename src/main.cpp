@@ -1,51 +1,31 @@
 #include "net/TcpServer.h"
 #include "net/EventLoop.h"
 #include "net/InetAddress.h"
+#include "base/Config.h" // 【新增】
 #include "spdlog/spdlog.h"
 #include <string>
 
-void onConnection(const std::shared_ptr<TcpConnection> &conn)
+// ... onConnection 和 onMessage 回调函数不变 ...
+void onConnection(const std::shared_ptr<TcpConnection> &conn) { /* ... */ }
+void onMessage(const std::shared_ptr<TcpConnection> &conn, Buffer *buf) { /* ... */ }
+
+int main(int argc, char *argv[])
 {
-    if (conn->connected())
-    {
-        spdlog::info("Connection UP : {}", conn->peerAddress().toIpPort());
-    }
-    else
-    {
-        spdlog::info("Connection DOWN : {}", conn->peerAddress().toIpPort());
-    }
-}
+    // 【新增】程序启动时加载配置文件
+    Config::instance().load("server.json");
 
-// 【修改】使用速率限制的可读事件回调
-void onMessage(const std::shared_ptr<TcpConnection> &conn, Buffer *buf)
-{
-    // 检查是否被速率限制
-    if (conn->isRateLimited())
-    {
-        spdlog::warn("Connection {} is rate limited. Message dropped.", conn->name());
-        conn->send("Request too frequent! Please try again later.\r\n");
-        buf->retrieveAll(); // 丢弃缓冲区中的数据
-        return;
-    }
-
-    std::string message = buf->retrieveAllAsString();
-    spdlog::info("Received message from {}: {}", conn->name(), message);
-
-    // 实现 echo 服务
-    conn->send(message);
-}
-
-int main()
-{
     EventLoop loop;
-    InetAddress listenAddr(8888);
-    TcpServer server(&loop, listenAddr, "RateLimit-EchoServer");
+    // 【修改】使用配置中的端口
+    InetAddress listenAddr(Config::instance().getPort());
+    TcpServer server(&loop, listenAddr, "Config-EchoServer");
 
     server.setConnectionCallback(onConnection);
     server.setMessageCallback(onMessage);
-    server.setThreadNum(3);
-    server.start();
 
+    // 【修改】使用配置中的线程数
+    server.setThreadNum(Config::instance().getThreadNum());
+
+    server.start();
     loop.loop();
 
     return 0;

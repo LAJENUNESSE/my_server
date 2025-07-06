@@ -1,0 +1,8 @@
+{
+    "port": 9999,
+    "thread_num": 4,
+    "rate_limit": {
+        "capacity": 20.0,
+        "rate": 2.0
+    }
+}

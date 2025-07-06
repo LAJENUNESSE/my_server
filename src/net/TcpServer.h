@@ -36,13 +36,16 @@ public:
     void start();
 
 private:
+    // 在 baseLoop 中执行
     void newConnection(int sockfd, const InetAddress &peerAddr);
+    // 在 baseLoop 中执行
     void removeConnection(const std::shared_ptr<TcpConnection> &conn);
+    // 在 baseLoop 中执行
     void removeConnectionInLoop(const std::shared_ptr<TcpConnection> &conn);
 
     using ConnectionMap = std::map<std::string, std::shared_ptr<TcpConnection>>;
 
-    EventLoop *loop_; // baseLoop 用户定义的 loop
+    EventLoop *loop_;
     const std::string ipPort_;
     const std::string name_;
     std::unique_ptr<Acceptor> acceptor_;

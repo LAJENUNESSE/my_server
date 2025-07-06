@@ -3,6 +3,7 @@
 #include "EventLoop.h"
 #include "Socket.h"
 #include "Channel.h"
+#include "base/Config.h"
 #include <errno.h>
 #include <unistd.h>
 
@@ -20,7 +21,8 @@ TcpConnection::TcpConnection(EventLoop *loop,
       localAddr_(localAddr),
       peerAddr_(peerAddr),
       // 初始化令牌桶：容量为 10 个令牌，每秒生成 2 个
-      tokenBucket_(10.0, 2.0)
+      tokenBucket_(Config::instance().getRateLimitCapacity(),
+                   Config::instance().getRateLimitRate())
 {
     // ... 构造函数体内的代码不变 ...
     channel_->setReadCallback(std::bind(&TcpConnection::handleRead, this));
