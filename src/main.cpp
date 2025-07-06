@@ -24,9 +24,9 @@ void onConnection(const std::shared_ptr<TcpConnection> &conn)
 void onMessage(const std::shared_ptr<TcpConnection> &conn, const HttpRequest &req)
 {
     spdlog::info("Received HttpRequest:");
-    spdlog::info("Method: {}", req.method()); // 之后我们会把枚举转成字符串
+    spdlog::info("Method: {}", static_cast<int>(req.method())); // 【修改】enum 强制转换成 int 进行打印操作
     spdlog::info("Path: {}", req.path());
-    spdlog::info("Version: {}", req.getVersion()); // 同上
+    spdlog::info("Version: {}", static_cast<int>(req.getVersion())); // 同上
 }
 
 int main(int argc, char *argv[])
