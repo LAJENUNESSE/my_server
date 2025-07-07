@@ -11,11 +11,14 @@ public:
     // HTTP 状态码
     enum HttpStatusCode
     {
-        kUnknown,
-        k200Ok = 200,
-        k301MovedPermanently = 301,
-        k400BadRequest = 400,
-        k404NotFound = 404,
+        kUnknown,                   // 0: 未知状态码（用于未识别或未定义的HTTP状态）
+
+        k200Ok = 200,               // 请求成功：服务器已正确处理请求并返回所需内容
+        k301MovedPermanently = 301, // 永久重定向：请求的资源已永久移动到新URL
+        k400BadRequest = 400,       // 错误请求：客户端请求语法错误，服务器无法解析
+        k403Forbidden = 403,        // 禁止访问：服务器理解请求但拒绝执行（通常因权限不足）
+        k404NotFound = 404,         // 资源不存在：服务器找不到请求的资源
+        k500InternalError = 500     // 服务器内部错误：服务器处理请求时发生意外错误
     };
 
     explicit HttpResponse(bool close)
