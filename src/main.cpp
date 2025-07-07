@@ -11,7 +11,14 @@
 #include <fstream>
 #include <sstream>
 #include <sys/stat.h>
+#include <map>
+#include <mutex>
 
+// 全局的、线程安全的指标“账本”
+std::mutex g_mutex;
+std::map<std::string, int> g_requestCounts;
+
+// 根据文件扩展名获取 MIME 类型
 std::string getMimeType(const std::string &path)
 {
     if (path.ends_with(".html"))
@@ -31,73 +38,86 @@ std::string getMimeType(const std::string &path)
     return "application/octet-stream";
 }
 
+// 连接回调
 void onConnection(const std::shared_ptr<TcpConnection> &conn)
 {
-    if (conn->connected())
-    {
-        // spdlog::info("Connection UP : {}", conn->peerAddress().toIpPort());
-    }
-    else
-    {
-        // spdlog::info("Connection DOWN : {}", conn->peerAddress().toIpPort());
-    }
+    // 暂时保持安静，让日志更聚焦
 }
 
+// HTTP 请求到来的回调
 void onHttpRequest(const std::shared_ptr<TcpConnection> &conn, const HttpRequest &req)
 {
-    std::string path = req.path();
-    if (path == "/")
-    {
-        path = "/index.html";
-    }
-
-    std::string filePath = "www" + path;
+    const std::string &path = req.path();
     HttpResponse response(false);
 
-    struct stat st;
-    if (stat(filePath.c_str(), &st) == 0)
+    // 优先处理 /metrics 请求
+    if (path == "/metrics")
     {
-        if (S_ISREG(st.st_mode))
+        response.setStatusCode(HttpResponse::k200Ok);
+        response.setStatusMessage("OK");
+        response.setContentType("text/plain; version=0.0.4; charset=utf-8");
+
+        std::stringstream ss;
+        ss << "# HELP http_requests_total The total number of HTTP requests.\n";
+        ss << "# TYPE http_requests_total counter\n";
+
+        std::lock_guard<std::mutex> lock(g_mutex);
+        for (const auto &pair : g_requestCounts)
         {
-            std::ifstream file(filePath, std::ios::in | std::ios::binary);
-            if (file)
+            ss << "http_requests_total{path=\"" << pair.first << "\"} " << pair.second << "\n";
+        }
+        response.setBody(ss.str());
+    }
+    else
+    { // 处理静态文件请求
+        std::string req_path = path;
+        if (req_path == "/")
+        {
+            req_path = "/index.html";
+        }
+
+        std::string filePath = "www" + req_path;
+
+        struct stat st;
+        if (stat(filePath.c_str(), &st) == 0)
+        {
+            if (S_ISREG(st.st_mode))
             {
-                // 1. 将文件指针移到末尾，获取文件大小
-                file.seekg(0, std::ios::end);
-                size_t fileSize = file.tellg();
-                // 2. 将文件指针移回开头
-                file.seekg(0, std::ios::beg);
+                std::ifstream file(filePath, std::ios::in | std::ios::binary);
+                if (file)
+                {
+                    file.seekg(0, std::ios::end);
+                    size_t fileSize = file.tellg();
+                    file.seekg(0, std::ios::beg);
+                    std::string body;
+                    body.resize(fileSize);
+                    file.read(&body[0], fileSize);
 
-                // 3. 读取文件到 body 字符串
-                std::string body;
-                body.resize(fileSize);         // 预先分配好内存
-                file.read(&body[0], fileSize); // 直接读取二进制数据
-
-                response.setStatusCode(HttpResponse::k200Ok);
-                response.setStatusMessage("OK");
-                response.setContentType(getMimeType(filePath));
-                response.setBody(body);
+                    response.setStatusCode(HttpResponse::k200Ok);
+                    response.setStatusMessage("OK");
+                    response.setContentType(getMimeType(filePath));
+                    response.setBody(body);
+                }
+                else
+                {
+                    response.setStatusCode(HttpResponse::k500InternalError);
+                    response.setStatusMessage("Internal Server Error");
+                }
             }
             else
             {
-                response.setStatusCode(HttpResponse::k500InternalError);
-                response.setStatusMessage("Internal Server Error");
+                response.setStatusCode(HttpResponse::k403Forbidden);
+                response.setStatusMessage("Forbidden");
             }
         }
         else
         {
-            response.setStatusCode(HttpResponse::k403Forbidden);
-            response.setStatusMessage("Forbidden");
+            response.setStatusCode(HttpResponse::k404NotFound);
+            response.setStatusMessage("Not Found");
         }
     }
-    else
-    {
-        response.setStatusCode(HttpResponse::k404NotFound);
-        response.setStatusMessage("Not Found");
-    }
 
-    // 【核心新增】在发送响应前，记录访问日志
-    // 格式: [客户端IP:端口] "方法 路径 版本" 状态码 响应大小
+    // 记录访问日志
     spdlog::info("{} \"{} {} {}\" {} {}",
                  conn->peerAddress().toIpPort(),
                  req.methodToString(),
@@ -105,6 +125,13 @@ void onHttpRequest(const std::shared_ptr<TcpConnection> &conn, const HttpRequest
                  req.versionToString(),
                  static_cast<int>(response.statusCode()),
                  response.body().size());
+
+    // 更新指标计数器
+    if (path != "/metrics")
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        g_requestCounts[req.path()]++;
+    }
 
     Buffer buf;
     response.appendToBuffer(&buf);
@@ -118,21 +145,15 @@ void onHttpRequest(const std::shared_ptr<TcpConnection> &conn, const HttpRequest
 
 int main(int argc, char *argv[])
 {
-    // 设置日志格式，更像标准的 access.log
-    spdlog::set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%^%l%$] %v");
-
+    spdlog::set_pattern("[%Y-%m-%d %H:%M:%S.%e] %v");
     Config::instance().load("server.json");
-
     EventLoop loop;
     InetAddress listenAddr(Config::instance().getPort());
-    TcpServer server(&loop, listenAddr, "StaticHttpServer");
-
+    TcpServer server(&loop, listenAddr, "HttpMetricsServer", true);
     server.setConnectionCallback(onConnection);
     server.setMessageCallback(onHttpRequest);
     server.setThreadNum(Config::instance().getThreadNum());
-
     server.start();
     loop.loop();
-
     return 0;
 }

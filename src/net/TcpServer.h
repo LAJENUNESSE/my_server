@@ -5,6 +5,7 @@
 #include "InetAddress.h"
 #include "EventLoopThreadPool.h"
 #include "TcpConnection.h"
+#include "SslContext.h"
 #include <functional>
 #include <string>
 #include <memory>
@@ -22,7 +23,8 @@ public:
         kReusePort
     };
 
-    TcpServer(EventLoop *loop, const InetAddress &listenAddr, const std::string &nameArg, Option option = kNoReusePort);
+    TcpServer(EventLoop *loop, const InetAddress &listenAddr,
+              const std::string &nameArg, bool ssl = false);
     ~TcpServer();
 
     void setThreadInitCallback(const ThreadInitCallback &cb) { threadInitCallback_ = cb; }
@@ -43,8 +45,10 @@ private:
     EventLoop *loop_;
     const std::string ipPort_;
     const std::string name_;
+    const bool ssl_;
     std::unique_ptr<Acceptor> acceptor_;
     std::shared_ptr<EventLoopThreadPool> threadPool_;
+    std::unique_ptr<SslContext> sslContext_;
 
     TcpConnection::ConnectionCallback connectionCallback_;
     TcpConnection::MessageCallback messageCallback_;

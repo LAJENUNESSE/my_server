@@ -13,6 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(spdlog CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 # --- 主程序部分 ---
 add_executable(my_server_app
@@ -41,6 +42,8 @@ target_include_directories(my_server_app PRIVATE
 target_link_libraries(my_server_app PRIVATE 
     spdlog::spdlog
     nlohmann_json::nlohmann_json
+    OpenSSL::SSL
+    OpenSSL::Crypto
 )
 
 # --- 测试部分 ---

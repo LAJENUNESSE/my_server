@@ -5,15 +5,25 @@
 TcpServer::TcpServer(EventLoop *loop,
                      const InetAddress &listenAddr,
                      const std::string &nameArg,
-                     Option option)
+                     bool ssl) // 默认为 false
     : loop_(loop),
       ipPort_(listenAddr.toIpPort()),
       name_(nameArg),
-      acceptor_(new Acceptor(loop, listenAddr, option == kReusePort)),
+      acceptor_(new Acceptor(loop, listenAddr, true)), // 假设总是复用端口
       threadPool_(new EventLoopThreadPool(loop, name_)),
+      ssl_(ssl),
       started_(0),
       nextConnId_(1)
 {
+
+    // 如果启用 SSL，则初始化 SSL 上下文
+    if (ssl_)
+    {
+        sslContext_ = std::make_unique<SslContext>();
+        // 假设证书和私钥文件在程序运行的根目录下
+        sslContext_->loadCertificate("server.crt", "server.key");
+    }
+
     acceptor_->setNewConnectionCallback(std::bind(&TcpServer::newConnection, this,
                                                   std::placeholders::_1, std::placeholders::_2));
 }
@@ -45,7 +55,6 @@ void TcpServer::start()
 // 这个函数在 baseLoop (mainLoop) 中执行
 void TcpServer::newConnection(int sockfd, const InetAddress &peerAddr)
 {
-    // 通过轮询算法选择一个 subLoop 来管理 channel
     EventLoop *ioLoop = threadPool_->getNextLoop();
     char buf[64] = {0};
     snprintf(buf, sizeof(buf), "-%s#%d", ipPort_.c_str(), nextConnId_);
@@ -64,17 +73,23 @@ void TcpServer::newConnection(int sockfd, const InetAddress &peerAddr)
     }
     InetAddress localAddr(local);
 
-    // 【关键修复】在 subLoop 中创建 TcpConnection 对象
-    std::shared_ptr<TcpConnection> conn(new TcpConnection(ioLoop, connName, sockfd, localAddr, peerAddr));
+    // 【关键修复】根据是否启用 SSL，准备 SSL* 指针
+    SSL *ssl = nullptr;
+    if (ssl_)
+    {
+        ssl = SSL_new(sslContext_->get());
+        SSL_set_fd(ssl, sockfd);
+    }
+
+    // 【关键修复】在调用构造函数时，传入第 6 个参数 ssl
+    std::shared_ptr<TcpConnection> conn(new TcpConnection(ioLoop, connName, sockfd, localAddr, peerAddr, ssl));
     connections_[connName] = conn;
 
     conn->setConnectionCallback(connectionCallback_);
     conn->setMessageCallback(messageCallback_);
     conn->setWriteCompleteCallback(writeCompleteCallback_);
-    // 设置了如何关闭连接的回调
     conn->setCloseCallback(std::bind(&TcpServer::removeConnection, this, std::placeholders::_1));
 
-    // 直接在它的 ioLoop 中调用 connectEstablished
     ioLoop->runInLoop(std::bind(&TcpConnection::connectEstablished, conn));
 }
 

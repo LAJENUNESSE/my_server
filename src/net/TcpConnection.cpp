@@ -7,12 +7,14 @@
 #include <errno.h>
 #include <unistd.h>
 #include <functional>
+#include <openssl/err.h>
 
 TcpConnection::TcpConnection(EventLoop *loop,
                              const std::string &name,
                              int sockfd,
                              const InetAddress &localAddr,
-                             const InetAddress &peerAddr)
+                             const InetAddress &peerAddr,
+                             SSL *ssl)
     : loop_(loop),
       name_(name),
       state_(kConnecting),
@@ -21,6 +23,7 @@ TcpConnection::TcpConnection(EventLoop *loop,
       channel_(new Channel(loop, sockfd)),
       localAddr_(localAddr),
       peerAddr_(peerAddr),
+      ssl_(ssl, ::SSL_free),
       tokenBucket_(Config::instance().getRateLimitCapacity(),
                    Config::instance().getRateLimitRate())
 {
@@ -38,6 +41,164 @@ TcpConnection::~TcpConnection()
     spdlog::info("TcpConnection::dtor[{}] at fd={}", name_, channel_->fd());
 }
 
+void TcpConnection::connectEstablished()
+{
+    if (ssl_)
+    {
+        setState(kHandshaking);
+        handleHandshake();
+    }
+    else
+    {
+        setState(kConnected);
+        channel_->tie(shared_from_this());
+        channel_->enableReading();
+        connectionCallback_(shared_from_this());
+    }
+}
+
+void TcpConnection::handleHandshake()
+{
+    int ret = SSL_accept(ssl_.get());
+    if (ret == 1)
+    {
+        setState(kConnected);
+        channel_->setReadCallback(std::bind(&TcpConnection::handleRead, this));
+        channel_->setWriteCallback(std::bind(&TcpConnection::handleWrite, this));
+        if (channel_->isWriting())
+        {
+            channel_->disableWriting();
+        }
+        if (connectionCallback_)
+        {
+            connectionCallback_(shared_from_this());
+        }
+        handleRead();
+    }
+    else
+    {
+        int err = SSL_get_error(ssl_.get(), ret);
+        if (err == SSL_ERROR_WANT_READ)
+        {
+            channel_->enableReading();
+        }
+        else if (err == SSL_ERROR_WANT_WRITE)
+        {
+            channel_->enableWriting();
+        }
+        else
+        {
+            spdlog::error("SSL_accept error: {}", ERR_reason_error_string(ERR_get_error()));
+            handleClose();
+        }
+    }
+}
+
+void TcpConnection::handleRead()
+{
+    if (state_ == kHandshaking)
+    {
+        handleHandshake();
+        return;
+    }
+    if (state_ == kConnected)
+    {
+        int savedErrno = 0;
+        ssize_t n = 0;
+        if (ssl_)
+        {
+            char buf[65536];
+            n = SSL_read(ssl_.get(), buf, sizeof(buf));
+            if (n > 0)
+            {
+                inputBuffer_.append(buf, n);
+            }
+        }
+        else
+        {
+            n = inputBuffer_.readFd(channel_->fd(), &savedErrno);
+        }
+
+        if (n > 0)
+        {
+            if (!context_.parseRequest(&inputBuffer_))
+            {
+                send("HTTP/1.1 400 Bad Request\r\n\r\n");
+                shutdown();
+            }
+            if (context_.gotAll())
+            {
+                messageCallback_(shared_from_this(), context_.request());
+                context_.reset();
+            }
+        }
+        else if (n == 0)
+        {
+            handleClose();
+        }
+        else
+        {
+            if (ssl_)
+            {
+                int err = SSL_get_error(ssl_.get(), n);
+                if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE)
+                {
+                    handleError();
+                }
+            }
+            else
+            {
+                errno = savedErrno;
+                spdlog::error("TcpConnection::handleRead error");
+                handleError();
+            }
+        }
+    }
+}
+
+void TcpConnection::handleWrite()
+{
+    if (state_ == kHandshaking)
+    {
+        handleHandshake();
+    }
+    else if (state_ == kConnected)
+    {
+        if (channel_->isWriting())
+        {
+            ssize_t n = 0;
+            if (ssl_)
+            {
+                n = SSL_write(ssl_.get(), outputBuffer_.peek(), outputBuffer_.readableBytes());
+            }
+            else
+            {
+                n = ::write(channel_->fd(), outputBuffer_.peek(), outputBuffer_.readableBytes());
+            }
+            if (n > 0)
+            {
+                outputBuffer_.retrieve(n);
+                if (outputBuffer_.readableBytes() == 0)
+                {
+                    channel_->disableWriting();
+                    if (writeCompleteCallback_)
+                    {
+                        loop_->queueInLoop(std::bind(writeCompleteCallback_, shared_from_this()));
+                    }
+                    if (state_ == kDisconnecting)
+                    {
+                        shutdownInLoop();
+                    }
+                }
+            }
+            else
+            {
+                spdlog::error("TcpConnection::handleWrite error");
+            }
+        }
+    }
+}
+
 void TcpConnection::send(const std::string &buf)
 {
     if (state_ == kConnected)
@@ -48,28 +209,33 @@ void TcpConnection::send(const std::string &buf)
         }
         else
         {
-            // 使用 bind 捕获 string 变量，确保生命周期
-            loop_->runInLoop(std::bind(&TcpConnection::sendInLoop, this, buf.c_str(), buf.size()));
+            // 【关键修复】使用 lambda 捕获 string 的值，保证生命周期安全
+            loop_->runInLoop([this, buf_copy = buf]()
+                             { this->sendInLoop(buf_copy.c_str(), buf_copy.size()); });
         }
     }
 }
 
-// 在自己的 loop 中发送数据
 void TcpConnection::sendInLoop(const void *data, size_t len)
 {
-    ssize_t nwrote = 0;
-    size_t remaining = len;
-    bool faultError = false;
-
     if (state_ == kDisconnected)
     {
         spdlog::warn("disconnected, give up writing");
         return;
     }
+    ssize_t nwrote = 0;
+    size_t remaining = len;
 
     if (!channel_->isWriting() && outputBuffer_.readableBytes() == 0)
     {
-        nwrote = ::write(channel_->fd(), data, len);
+        if (ssl_)
+        {
+            nwrote = SSL_write(ssl_.get(), data, len);
+        }
+        else
+        {
+            nwrote = ::write(channel_->fd(), data, len);
+        }
         if (nwrote >= 0)
         {
             remaining = len - nwrote;
@@ -81,18 +247,14 @@ void TcpConnection::sendInLoop(const void *data, size_t len)
         else
         {
             nwrote = 0;
-            if (errno != EWOULDBLOCK)
+            if ((!ssl_ && errno != EWOULDBLOCK) || (ssl_ && SSL_get_error(ssl_.get(), nwrote) != SSL_ERROR_WANT_WRITE))
             {
-                spdlog::error("TcpConnection::sendInLoop");
-                if (errno == EPIPE || errno == ECONNRESET)
-                {
-                    faultError = true;
-                }
+                spdlog::error("TcpConnection::sendInLoop error");
             }
         }
     }
 
-    if (!faultError && remaining > 0)
+    if (remaining > 0)
     {
         outputBuffer_.append(static_cast<const char *>(data) + nwrote, remaining);
         if (!channel_->isWriting())
@@ -102,6 +264,34 @@ void TcpConnection::sendInLoop(const void *data, size_t len)
     }
 }
 
+void TcpConnection::handleError()
+{
+    int err = 0;
+    if (ssl_)
+    {
+        err = ERR_get_error();
+        char buf[256];
+        ERR_error_string_n(err, buf, sizeof(buf));
+        spdlog::error("TcpConnection::handleError name:{} - SSL_ERROR:{}", name_, buf);
+    }
+    else
+    {
+        // 【关键修复】补全 socket 错误处理
+        int optval;
+        socklen_t optlen = sizeof(optval);
+        if (::getsockopt(channel_->fd(), SOL_SOCKET, SO_ERROR, &optval, &optlen) < 0)
+        {
+            err = errno;
+        }
+        else
+        {
+            err = optval;
+        }
+        spdlog::error("TcpConnection::handleError name:{} - SO_ERROR:{}", name_, err);
+    }
+}
+
+// ===== 其他函数保持不变 =====
 void TcpConnection::shutdown()
 {
     if (state_ == kConnected)
@@ -119,114 +309,25 @@ void TcpConnection::shutdownInLoop()
     }
 }
 
-void TcpConnection::connectEstablished()
-{
-    setState(kConnected);
-    channel_->tie(shared_from_this());
-    channel_->enableReading();
-    connectionCallback_(shared_from_this());
-}
-
 void TcpConnection::connectDestroyed()
 {
-    if (state_ == kConnected)
+    if (state_ == kConnected || state_ == kHandshaking)
     {
         setState(kDisconnected);
         channel_->disableAll();
-        connectionCallback_(shared_from_this());
+        if (connectionCallback_)
+            connectionCallback_(shared_from_this());
     }
     channel_->remove();
-}
-
-void TcpConnection::handleRead()
-{
-    int savedErrno = 0;
-    ssize_t n = inputBuffer_.readFd(channel_->fd(), &savedErrno);
-    if (n > 0)
-    {
-        // 【修改】调用 HttpContext 进行解析
-        if (!context_.parseRequest(&inputBuffer_))
-        {
-            send("HTTP/1.1 400 Bad Request\r\n\r\n");
-            shutdown();
-        }
-
-        // 如果解析完成一个完整的请求
-        if (context_.gotAll())
-        {
-            // 调用上层设置的回调
-            messageCallback_(shared_from_this(), context_.request());
-            // 解析完成后重置 HttpContext，以便处理下一个请求
-            context_.reset();
-        }
-    }
-    else if (n == 0)
-    {
-        handleClose();
-    }
-    else
-    {
-        errno = savedErrno;
-        spdlog::error("TcpConnection::handleRead");
-        handleError();
-    }
-}
-
-void TcpConnection::handleWrite()
-{
-    if (channel_->isWriting())
-    {
-        int savedErrno = 0;
-        ssize_t n = outputBuffer_.writeFd(channel_->fd(), &savedErrno);
-        if (n > 0)
-        {
-            outputBuffer_.retrieve(n);
-            if (outputBuffer_.readableBytes() == 0)
-            {
-                channel_->disableWriting();
-                if (writeCompleteCallback_)
-                {
-                    loop_->queueInLoop(std::bind(writeCompleteCallback_, shared_from_this()));
-                }
-                if (state_ == kDisconnecting)
-                {
-                    shutdownInLoop();
-                }
-            }
-        }
-        else
-        {
-            spdlog::error("TcpConnection::handleWrite");
-        }
-    }
-    else
-    {
-        spdlog::trace("Connection fd = {} is down, no more writing", channel_->fd());
-    }
 }
 
 void TcpConnection::handleClose()
 {
     setState(kDisconnected);
     channel_->disableAll();
-
     std::shared_ptr<TcpConnection> guardThis(shared_from_this());
-    connectionCallback_(guardThis);
-    closeCallback_(guardThis);
-}
-
-void TcpConnection::handleError()
-{
-    int optval;
-    socklen_t optlen = sizeof(optval);
-    int err = 0;
-    if (::getsockopt(channel_->fd(), SOL_SOCKET, SO_ERROR, &optval, &optlen) < 0)
-    {
-        err = errno;
-    }
-    else
-    {
-        err = optval;
-    }
-    spdlog::error("TcpConnection::handleError name:{} - SO_ERROR:{}", name_, err);
+    if (connectionCallback_)
+        connectionCallback_(guardThis);
+    if (closeCallback_)
+        closeCallback_(guardThis);
 }
