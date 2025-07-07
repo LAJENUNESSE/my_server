@@ -11,7 +11,7 @@ public:
     // HTTP 状态码
     enum HttpStatusCode
     {
-        kUnknown,                   // 0: 未知状态码（用于未识别或未定义的HTTP状态）
+        kUnknown, // 0: 未知状态码（用于未识别或未定义的HTTP状态）
 
         k200Ok = 200,               // 请求成功：服务器已正确处理请求并返回所需内容
         k301MovedPermanently = 301, // 永久重定向：请求的资源已永久移动到新URL
@@ -35,6 +35,8 @@ public:
 
     // 将 HttpResponse 对象的内容序列化到缓冲区
     void appendToBuffer(Buffer *output) const;
+    HttpStatusCode statusCode() const { return statusCode_; }
+    const std::string &body() const { return body_; }
 
 private:
     std::map<std::string, std::string> headers_;
