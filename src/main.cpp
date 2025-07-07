@@ -62,12 +62,21 @@ void onHttpRequest(const std::shared_ptr<TcpConnection> &conn, const HttpRequest
             std::ifstream file(filePath, std::ios::in | std::ios::binary);
             if (file)
             {
-                std::stringstream ss;
-                ss << file.rdbuf();
+                // 1. 将文件指针移到末尾，获取文件大小
+                file.seekg(0, std::ios::end);
+                size_t fileSize = file.tellg();
+                // 2. 将文件指针移回开头
+                file.seekg(0, std::ios::beg);
+
+                // 3. 读取文件到 body 字符串
+                std::string body;
+                body.resize(fileSize);         // 预先分配好内存
+                file.read(&body[0], fileSize); // 直接读取二进制数据
+
                 response.setStatusCode(HttpResponse::k200Ok);
                 response.setStatusMessage("OK");
                 response.setContentType(getMimeType(filePath));
-                response.setBody(ss.str());
+                response.setBody(body);
             }
             else
             {
