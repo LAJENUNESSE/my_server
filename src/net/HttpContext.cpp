@@ -84,9 +84,19 @@ bool HttpContext::parseRequest(Buffer *buf)
                     request_.addHeader(buf->peek(), colon, crlf);
                 }
                 else
-                { // 空行，代表请求头结束
-                    state_ = kGotAll;
-                    hasMore = false;
+                {
+                    // 遇到空行，代表请求头结束
+                    // 检查是否有 Content-Length 来决定是否需要继续读取 Body
+                    const std::string &contentLengthStr = request_.getHeader("Content-Length");
+                    if (!contentLengthStr.empty() && std::stoi(contentLengthStr) > 0)
+                    {
+                        state_ = kExpectBody;
+                    }
+                    else
+                    {
+                        state_ = kGotAll;
+                        hasMore = false;
+                    }
                 }
                 buf->retrieveUntil(crlf + 2);
             }
@@ -97,8 +107,20 @@ bool HttpContext::parseRequest(Buffer *buf)
         }
         else if (state_ == kExpectBody)
         {
-            // 在本教程中，我们不处理请求体(POST)
-            // 在实际项目中，这里需要根据 Content-Length 来读取请求体
+            const std::string &contentLengthStr = request_.getHeader("Content-Length");
+            size_t contentLength = std::stoul(contentLengthStr);
+            if (buf->readableBytes() >= contentLength)
+            {
+                const char *bodyStart = buf->peek();
+                request_.setBody(std::string(bodyStart, bodyStart + contentLength));
+                buf->retrieve(contentLength);
+                state_ = kGotAll;
+                hasMore = false;
+            }
+            else
+            {
+                hasMore = false;
+            }
         }
     }
     return ok;

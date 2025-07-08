@@ -29,6 +29,9 @@ public:
 
     void setVersion(Version v) { version_ = v; }
     Version getVersion() const { return version_; }
+    
+    void setBody(const std::string &body) { body_ = body; }
+    const std::string &body() const { return body_; }
 
     bool setMethod(const char *start, const char *end)
     {
@@ -140,5 +143,6 @@ private:
     Version version_;
     std::string path_;
     std::string query_;
+    std::string body_;
     std::map<std::string, std::string> headers_;
 };
