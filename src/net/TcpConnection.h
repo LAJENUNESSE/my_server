@@ -6,6 +6,7 @@
 #include "Buffer.h"
 #include "base/TokenBucket.h"
 #include "HttpContext.h"
+#include "HttpRequest.h" // 【关键修复】包含完整的 HttpRequest 定义
 #include <memory>
 #include <string>
 #include <atomic>
@@ -13,6 +14,7 @@
 #include <openssl/ssl.h>
 
 class EventLoop;
+class HttpResponse;
 
 class TcpConnection : public std::enable_shared_from_this<TcpConnection>
 {
@@ -20,7 +22,8 @@ public:
     using ConnectionCallback = std::function<void(const std::shared_ptr<TcpConnection> &)>;
     using CloseCallback = std::function<void(const std::shared_ptr<TcpConnection> &)>;
     using WriteCompleteCallback = std::function<void(const std::shared_ptr<TcpConnection> &)>;
-    using MessageCallback = std::function<void(const std::shared_ptr<TcpConnection> &, const HttpRequest &)>; // 参数是 HttpRequest
+    // using MessageCallback = std::function<void(const std::shared_ptr<TcpConnection> &, const HttpRequest &)>; // 参数是 HttpRequest
+    using HttpCallback = std::function<void(const HttpRequest &, HttpResponse *)>;
 
     TcpConnection(EventLoop *loop,
                   const std::string &name,
@@ -41,7 +44,8 @@ public:
     void shutdown();
 
     void setConnectionCallback(const ConnectionCallback &cb) { connectionCallback_ = cb; }
-    void setMessageCallback(const MessageCallback &cb) { messageCallback_ = cb; }
+    // void setMessageCallback(const MessageCallback &cb) { messageCallback_ = cb; }
+    void setHttpCallback(const HttpCallback &cb) { httpCallback_ = cb; }
     void setWriteCompleteCallback(const WriteCompleteCallback &cb) { writeCompleteCallback_ = cb; }
     void setCloseCallback(const CloseCallback &cb) { closeCallback_ = cb; }
 
@@ -82,7 +86,8 @@ private:
     const InetAddress peerAddr_;
 
     ConnectionCallback connectionCallback_;
-    MessageCallback messageCallback_;
+    // MessageCallback messageCallback_;
+    HttpCallback httpCallback_;
     WriteCompleteCallback writeCompleteCallback_;
     CloseCallback closeCallback_;
 

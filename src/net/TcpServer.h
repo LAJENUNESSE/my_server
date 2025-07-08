@@ -12,6 +12,11 @@
 #include <atomic>
 #include <map>
 
+class TcpConnection;
+class HttpRequest;
+class HttpResponse;
+
+
 class TcpServer
 {
 public:
@@ -29,7 +34,9 @@ public:
 
     void setThreadInitCallback(const ThreadInitCallback &cb) { threadInitCallback_ = cb; }
     void setConnectionCallback(const TcpConnection::ConnectionCallback &cb) { connectionCallback_ = cb; }
-    void setMessageCallback(const TcpConnection::MessageCallback &cb) { messageCallback_ = cb; }
+    // void setMessageCallback(const TcpConnection::MessageCallback &cb) { messageCallback_ = cb; }
+    using HttpCallback = std::function<void(const HttpRequest &, HttpResponse *)>;
+    void setHttpCallback(const HttpCallback &cb) { httpCallback_ = cb; }
     void setWriteCompleteCallback(const TcpConnection::WriteCompleteCallback &cb) { writeCompleteCallback_ = cb; }
 
     void setThreadNum(int numThreads);
@@ -51,7 +58,8 @@ private:
     std::unique_ptr<SslContext> sslContext_;
 
     TcpConnection::ConnectionCallback connectionCallback_;
-    TcpConnection::MessageCallback messageCallback_;
+    // TcpConnection::MessageCallback messageCallback_;
+    HttpCallback httpCallback_;
     TcpConnection::WriteCompleteCallback writeCompleteCallback_;
 
     ThreadInitCallback threadInitCallback_;

@@ -4,6 +4,7 @@
 #include "Socket.h"
 #include "Channel.h"
 #include "base/Config.h"
+#include "HttpResponse.h"
 #include <errno.h>
 #include <unistd.h>
 #include <functional>
@@ -128,7 +129,18 @@ void TcpConnection::handleRead()
             }
             if (context_.gotAll())
             {
-                messageCallback_(shared_from_this(), context_.request());
+                // 【修改】当请求解析完毕，调用 httpCallback_
+                HttpResponse response(true); // 默认短连接
+                httpCallback_(context_.request(), &response);
+
+                Buffer buf;
+                response.appendToBuffer(&buf);
+                send(buf.retrieveAllAsString());
+
+                if (response.closeConnection())
+                {
+                    shutdown();
+                }
                 context_.reset();
             }
         }

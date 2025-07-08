@@ -1,6 +1,7 @@
 #include "net/TcpServer.h"
 #include "net/EventLoop.h"
 #include "net/InetAddress.h"
+#include "net/HttpRouter.h"
 #include "net/TcpConnection.h"
 #include "net/HttpRequest.h"
 #include "net/HttpResponse.h"
@@ -8,152 +9,69 @@
 #include "spdlog/spdlog.h"
 #include <string>
 #include <functional>
-#include <fstream>
-#include <sstream>
-#include <sys/stat.h>
-#include <map>
-#include <mutex>
 
-// 全局的、线程安全的指标“账本”
-std::mutex g_mutex;
-std::map<std::string, int> g_requestCounts;
-
-// 根据文件扩展名获取 MIME 类型
-std::string getMimeType(const std::string &path)
-{
-    if (path.ends_with(".html"))
-        return "text/html; charset=utf-8";
-    if (path.ends_with(".css"))
-        return "text/css; charset=utf-8";
-    if (path.ends_with(".js"))
-        return "application/javascript; charset=utf-8";
-    if (path.ends_with(".png"))
-        return "image/png";
-    if (path.ends_with(".jpg"))
-        return "image/jpeg";
-    if (path.ends_with(".jpeg"))
-        return "image/jpeg";
-    if (path.ends_with(".gif"))
-        return "image/gif";
-    return "application/octet-stream";
-}
+// =================================================================
+// Callbacks and Route Handlers
+// =================================================================
 
 // 连接回调
 void onConnection(const std::shared_ptr<TcpConnection> &conn)
 {
-    // 暂时保持安静，让日志更聚焦
-}
-
-// HTTP 请求到来的回调
-void onHttpRequest(const std::shared_ptr<TcpConnection> &conn, const HttpRequest &req)
-{
-    const std::string &path = req.path();
-    HttpResponse response(false);
-
-    // 优先处理 /metrics 请求
-    if (path == "/metrics")
+    if (conn->connected())
     {
-        response.setStatusCode(HttpResponse::k200Ok);
-        response.setStatusMessage("OK");
-        response.setContentType("text/plain; version=0.0.4; charset=utf-8");
-
-        std::stringstream ss;
-        ss << "# HELP http_requests_total The total number of HTTP requests.\n";
-        ss << "# TYPE http_requests_total counter\n";
-
-        std::lock_guard<std::mutex> lock(g_mutex);
-        for (const auto &pair : g_requestCounts)
-        {
-            ss << "http_requests_total{path=\"" << pair.first << "\"} " << pair.second << "\n";
-        }
-        response.setBody(ss.str());
+        spdlog::info("Connection UP : {}", conn->peerAddress().toIpPort());
     }
     else
-    { // 处理静态文件请求
-        std::string req_path = path;
-        if (req_path == "/")
-        {
-            req_path = "/index.html";
-        }
-
-        std::string filePath = "www" + req_path;
-
-        struct stat st;
-        if (stat(filePath.c_str(), &st) == 0)
-        {
-            if (S_ISREG(st.st_mode))
-            {
-                std::ifstream file(filePath, std::ios::in | std::ios::binary);
-                if (file)
-                {
-                    file.seekg(0, std::ios::end);
-                    size_t fileSize = file.tellg();
-                    file.seekg(0, std::ios::beg);
-                    std::string body;
-                    body.resize(fileSize);
-                    file.read(&body[0], fileSize);
-
-                    response.setStatusCode(HttpResponse::k200Ok);
-                    response.setStatusMessage("OK");
-                    response.setContentType(getMimeType(filePath));
-                    response.setBody(body);
-                }
-                else
-                {
-                    response.setStatusCode(HttpResponse::k500InternalError);
-                    response.setStatusMessage("Internal Server Error");
-                }
-            }
-            else
-            {
-                response.setStatusCode(HttpResponse::k403Forbidden);
-                response.setStatusMessage("Forbidden");
-            }
-        }
-        else
-        {
-            response.setStatusCode(HttpResponse::k404NotFound);
-            response.setStatusMessage("Not Found");
-        }
-    }
-
-    // 记录访问日志
-    spdlog::info("{} \"{} {} {}\" {} {}",
-                 conn->peerAddress().toIpPort(),
-                 req.methodToString(),
-                 req.path(),
-                 req.versionToString(),
-                 static_cast<int>(response.statusCode()),
-                 response.body().size());
-
-    // 更新指标计数器
-    if (path != "/metrics")
     {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        g_requestCounts[req.path()]++;
-    }
-
-    Buffer buf;
-    response.appendToBuffer(&buf);
-    conn->send(buf.retrieveAllAsString());
-
-    if (response.closeConnection())
-    {
-        conn->shutdown();
+        spdlog::info("Connection DOWN : {}", conn->peerAddress().toIpPort());
     }
 }
+
+// 路由处理函数: 主页
+void handleHomepage(const HttpRequest &req, HttpResponse *resp)
+{
+    resp->setStatusCode(HttpResponse::k200Ok);
+    resp->setStatusMessage("OK");
+    resp->setContentType("text/html; charset=utf-8");
+    resp->setBody("<html><body><h1>Homepage</h1><p>Welcome!</p></body></html>");
+}
+
+// 路由处理函数: /hello
+void handleHello(const HttpRequest &req, HttpResponse *resp)
+{
+    resp->setStatusCode(HttpResponse::k200Ok);
+    resp->setStatusMessage("OK");
+    resp->setContentType("text/plain");
+    resp->setBody("Hello, this is /hello path.");
+}
+
+// =================================================================
+// main function
+// =================================================================
 
 int main(int argc, char *argv[])
 {
     spdlog::set_pattern("[%Y-%m-%d %H:%M:%S.%e] %v");
     Config::instance().load("server.json");
+
     EventLoop loop;
     InetAddress listenAddr(Config::instance().getPort());
-    TcpServer server(&loop, listenAddr, "HttpMetricsServer", true);
+
+    HttpRouter router; // 创建路由器
+    // 添加路由规则
+    router.addRoute(HttpRequest::kGet, "/", handleHomepage);
+    router.addRoute(HttpRequest::kGet, "/hello", handleHello);
+
+    // 将路由器的 route 方法设置为主回调
+    TcpServer server(&loop, listenAddr, "HttpRouterServer");
+
+    // 【关键】设置所有需要的顶级回调
     server.setConnectionCallback(onConnection);
-    server.setMessageCallback(onHttpRequest);
+    server.setHttpCallback(std::bind(&HttpRouter::route, &router, std::placeholders::_1, std::placeholders::_2));
+
     server.setThreadNum(Config::instance().getThreadNum());
     server.start();
     loop.loop();
+
     return 0;
 }
