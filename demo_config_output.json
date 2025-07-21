@@ -1,0 +1,44 @@
+{
+    "cache": {
+        "enabled": true,
+        "host": "localhost",
+        "port": 6379,
+        "ttl_seconds": 3600,
+        "type": "redis"
+    },
+    "database": {
+        "host": "localhost",
+        "name": "app_db",
+        "password": "app_password",
+        "pool_size": 10,
+        "port": 3306,
+        "user": "app_user"
+    },
+    "logging": {
+        "file": "server.log",
+        "level": "info",
+        "max_files": 5,
+        "max_size_mb": 100
+    },
+    "server": {
+        "host": "0.0.0.0",
+        "keep_alive": true,
+        "keep_alive_timeout": 60,
+        "max_connections": 1000,
+        "port": 9090,
+        "static_root": "www",
+        "thread_count": 8
+    },
+    "ssl": {
+        "certificate": "server.crt",
+        "cipher_suites": [
+            "ECDHE-RSA-AES128-GCM-SHA256",
+            "ECDHE-RSA-AES256-GCM-SHA384",
+            "ECDHE-RSA-CHACHA20-POLY1305"
+        ],
+        "enabled": false,
+        "port": 8443,
+        "private_key": "server.key",
+        "protocol": "TLSv1.2"
+    }
+}

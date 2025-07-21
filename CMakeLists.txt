@@ -10,6 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # 查找依赖包
+find_package(nlohmann_json 3.2.0 QUIET)
 # find_package(PkgConfig REQUIRED)
 # pkg_check_modules(GTEST REQUIRED gtest>=1.10.0)
 # pkg_check_modules(GTEST_MAIN REQUIRED gtest_main>=1.10.0)
@@ -74,6 +75,25 @@ target_include_directories(demo_error_handling PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
+# 配置管理演示程序
+add_executable(demo_config_manager
+    demo_config_manager.cpp
+    src/base/Config.cpp
+)
+
+target_include_directories(demo_config_manager PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+# 中间件框架演示程序
+add_executable(demo_middleware_framework
+    demo_middleware_framework.cpp
+)
+
+target_include_directories(demo_middleware_framework PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
 # --- 测试部分 ---
 enable_testing()
 
@@ -85,9 +105,12 @@ add_executable(my_server_tests
     tests/static_file_service_test.cpp
     tests/error_handler_test.cpp
     tests/error_handling_integration_test.cpp
+    tests/config_test.cpp
+    tests/middleware_simple_test.cpp
     # 源文件
     src/base/thread_pool/ThreadPool.cpp
     src/base/ErrorHandler.cpp
+    src/base/Config.cpp
     src/net/Buffer.cpp
     src/net/Socket.cpp
     src/http/HttpRequest.cpp
@@ -106,8 +129,9 @@ target_link_libraries(my_server_tests PRIVATE
     gtest
     gtest_main
     pthread
+    # 根据nlohmann_json是否找到决定链接方式
+    $<$<BOOL:${nlohmann_json_FOUND}>:nlohmann_json::nlohmann_json>
     # spdlog::spdlog
-    # nlohmann_json::nlohmann_json
 )
 
 include(GoogleTest)
