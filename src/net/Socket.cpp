@@ -1,10 +1,13 @@
 #include "Socket.h"
 #include "InetAddress.h"
-#include "spdlog/spdlog.h"
+#include "base/ErrorHandler.h"
+#include <iostream>
 #include <unistd.h>     // for close
 #include <sys/socket.h> // for socket, bind, listen, accept, etc.
 #include <strings.h>    // for bzero
 #include <netinet/tcp.h>
+
+using namespace ErrorHandling;
 
 Socket::~Socket()
 {
@@ -16,19 +19,30 @@ Socket::~Socket()
 
 void Socket::bindAddress(const InetAddress &localaddr)
 {
-    if (bind(sockfd_, (sockaddr *)localaddr.getSockAddr(), sizeof(sockaddr_in)) != 0)
+    auto bindOperation = [this, &localaddr]() -> int {
+        return bind(sockfd_, (sockaddr *)localaddr.getSockAddr(), sizeof(sockaddr_in));
+    };
+    
+    int result = SystemCallErrorHandler::executeWithRetry(bindOperation, "bind", 3, 100);
+    if (result != 0)
     {
-        // 记录严重错误日志并退出
-        spdlog::critical("socket bind failed, errno: {}", errno);
+        NetworkErrorHandler::handleBindError(errno, "Socket::bindAddress");
+        std::cerr << "socket bind failed, errno: " << errno << std::endl;
         exit(EXIT_FAILURE);
     }
 }
 
 void Socket::listen()
 {
-    if (::listen(sockfd_, SOMAXCONN) != 0)
+    auto listenOperation = [this]() -> int {
+        return ::listen(sockfd_, SOMAXCONN);
+    };
+    
+    int result = SystemCallErrorHandler::executeWithRetry(listenOperation, "listen", 3, 100);
+    if (result != 0)
     {
-        spdlog::critical("socket listen failed, errno: {}", errno);
+        NetworkErrorHandler::handleListenError(errno, "Socket::listen");
+        std::cerr << "socket listen failed, errno: " << errno << std::endl;
         exit(EXIT_FAILURE);
     }
 }
@@ -46,7 +60,15 @@ int Socket::accept(InetAddress *peeraddr)
     }
     else
     {
-        spdlog::error("socket accept failed, errno: {}", errno);
+        // 使用错误处理系统处理accept错误
+        if (!NetworkErrorHandler::handleAcceptError(errno, "Socket::accept")) {
+            std::cerr << "socket accept failed, errno: " << errno << std::endl;
+        }
+        
+        // 对于文件描述符耗尽等资源问题，进行特殊处理
+        if (errno == EMFILE || errno == ENFILE) {
+            ResourceErrorHandler::handleFileDescriptorExhaustion("accept4() in Socket::accept");
+        }
     }
     return connfd;
 }
@@ -55,7 +77,8 @@ void Socket::shutdownWrite()
 {
     if (shutdown(sockfd_, SHUT_WR) < 0)
     {
-        spdlog::error("socket shutdownWrite failed, errno: {}", errno);
+        SystemCallErrorHandler::handleError("shutdown", errno, ErrorLevel::WARNING, "Socket::shutdownWrite");
+        std::cerr << "socket shutdownWrite failed, errno: " << errno << std::endl;
     }
 }
 

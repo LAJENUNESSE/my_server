@@ -3,8 +3,10 @@
 #include <sys/uio.h> // for readv
 #include <unistd.h>  // for write
 
-// 为 kCRLF 提供定义
+// 为常量提供定义
 const char Buffer::kCRLF[] = "\r\n";
+const size_t Buffer::kCheapPrepend;
+const size_t Buffer::kInitialSize;
 
 // 从 fd 上读取数据 Poller 工作在 LT 模式
 // Buffer 缓冲区是有大小的！ 但是从 fd 上读数据的时候，却不知道 tcp 缓冲区最终的大小

@@ -34,6 +34,12 @@ public:
     void addHeader(const std::string &key, const std::string &value) { headers_[key] = value; }
     void setBody(const std::string &body) { body_ = body; }
 
+    // 获取HTTP头部
+    std::string getHeader(const std::string &key) const {
+        auto it = headers_.find(key);
+        return (it != headers_.end()) ? it->second : "";
+    }
+
     // 将 HttpResponse 对象的内容序列化到缓冲区
     void appendToBuffer(Buffer *output) const;
     HttpStatusCode statusCode() const { return statusCode_; }

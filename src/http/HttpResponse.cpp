@@ -1,5 +1,5 @@
 #include "HttpResponse.h"
-#include "Buffer.h"
+#include "../net/Buffer.h"
 #include <cstdio>  // for snprintf
 #include <cstring> // for strlen
 

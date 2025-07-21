@@ -1,12 +1,20 @@
 #include "Acceptor.h"
 #include "EventLoop.h"
 #include "InetAddress.h"
-#include "spdlog/spdlog.h"
+#include "base/ErrorHandler.h"
+#include <iostream>
+
+using namespace ErrorHandling;
 
 static int createNonblocking() {
-    int sockfd = ::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    auto socketOperation = []() -> int {
+        return ::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    };
+    
+    int sockfd = SystemCallErrorHandler::executeWithRetry(socketOperation, "socket", 3, 100);
     if (sockfd < 0) {
-        spdlog::critical("listen socket create err:{}", errno);
+        NetworkErrorHandler::handleSocketError(errno, "Failed to create listening socket");
+        std::cerr << "listen socket create err: " << errno << std::endl;
     }
     return sockfd;
 }
@@ -47,6 +55,13 @@ void Acceptor::handleRead() {
             ::close(connfd);
         }
     } else {
-        spdlog::error("accept err:{}", errno);
+        // 使用错误处理系统处理accept错误
+        if (!NetworkErrorHandler::handleAcceptError(errno, "Acceptor::handleRead")) {
+            std::cerr << "accept err: " << errno << std::endl;
+        }
+        // 对于EMFILE/ENFILE等资源耗尽错误，进行特殊处理
+        if (errno == EMFILE || errno == ENFILE) {
+            ResourceErrorHandler::handleFileDescriptorExhaustion("accept() in Acceptor::handleRead");
+        }
     }
 }
