@@ -49,6 +49,9 @@ public:
     // 设置业务线程池大小
     void setBusinessThreadNum(int numThreads);
     
+    // 获取业务线程池（用于测试和调试）
+    ThreadPool* getBusinessThreadPool() const { return businessThreadPool_.get(); }
+    
     // 提交业务任务到线程池
     template<typename F, typename... Args>
     auto submitBusinessTask(F&& f, Args&&... args) -> std::future<typename std::invoke_result<F, Args...>::type>;

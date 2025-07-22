@@ -62,9 +62,9 @@ void TcpServer::executeBusinessAsync(const HttpRequest& req, HttpResponse* resp,
     // 提交到业务线程池执行
     auto task = [this, req, resp, callback]() {
         // 创建一个回调，在业务逻辑完成后回到IO线程
-        auto ioCallback = [this, resp]() {
-            // 这个回调将在IO线程中执行，可以安全地操作响应
-            // 实际的响应发送已经在业务逻辑中完成
+        auto ioCallback = []() {
+            // 这个回调将在IO线程中执行，发送响应
+            // 暂时为空实现
         };
         
         callback(req, resp, ioCallback);
