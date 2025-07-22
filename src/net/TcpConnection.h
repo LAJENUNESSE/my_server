@@ -5,8 +5,8 @@
 #include "Channel.h"
 #include "Buffer.h"
 #include "base/TokenBucket.h"
-#include "HttpContext.h"
-#include "HttpRequest.h" // 【关键修复】包含完整的 HttpRequest 定义
+#include "http/HttpContext.h"
+#include "http/HttpRequest.h" // 【关键修复】包含完整的 HttpRequest 定义
 #include <memory>
 #include <string>
 #include <atomic>

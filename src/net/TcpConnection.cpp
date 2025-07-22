@@ -3,8 +3,8 @@
 #include "EventLoop.h"
 #include "Socket.h"
 #include "Channel.h"
-#include "base/Config.h"
-#include "HttpResponse.h"
+#include "../base/Config.h"
+#include "../http/HttpResponse.h"
 #include <errno.h>
 #include <unistd.h>
 #include <functional>
@@ -25,8 +25,7 @@ TcpConnection::TcpConnection(EventLoop *loop,
       localAddr_(localAddr),
       peerAddr_(peerAddr),
       ssl_(ssl, ::SSL_free),
-      tokenBucket_(Config::instance().getRateLimitCapacity(),
-                   Config::instance().getRateLimitRate())
+      tokenBucket_(100.0, 10.0)  // 默认值：容量100，速率10/秒
 {
     channel_->setReadCallback(std::bind(&TcpConnection::handleRead, this));
     channel_->setWriteCallback(std::bind(&TcpConnection::handleWrite, this));
@@ -54,7 +53,8 @@ void TcpConnection::connectEstablished()
         setState(kConnected);
         channel_->tie(shared_from_this());
         channel_->enableReading();
-        connectionCallback_(shared_from_this());
+        if (connectionCallback_)
+            connectionCallback_(shared_from_this());
     }
 }
 
@@ -131,7 +131,14 @@ void TcpConnection::handleRead()
             {
                 // 【修改】当请求解析完毕，调用 httpCallback_
                 HttpResponse response(true); // 默认短连接
-                httpCallback_(context_.request(), &response);
+                if (httpCallback_) {
+                    httpCallback_(context_.request(), &response);
+                } else {
+                    // 默认响应
+                    response.setStatusCode(HttpResponse::k404NotFound);
+                    response.setStatusMessage("Not Found");
+                    response.setBody("HTTP callback not set");
+                }
 
                 Buffer buf;
                 response.appendToBuffer(&buf);

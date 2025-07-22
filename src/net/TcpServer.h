@@ -6,6 +6,7 @@
 #include "EventLoopThreadPool.h"
 #include "TcpConnection.h"
 #include "SslContext.h"
+#include "base/thread_pool/ThreadPool.h"
 #include <functional>
 #include <string>
 #include <memory>
@@ -21,6 +22,10 @@ class TcpServer
 {
 public:
     using ThreadInitCallback = std::function<void(EventLoop *)>;
+    
+    // 业务处理回调类型
+    using BusinessCallback = std::function<void()>;
+    using AsyncBusinessCallback = std::function<void(const HttpRequest&, HttpResponse*, std::function<void()>)>;
 
     enum Option
     {
@@ -40,6 +45,17 @@ public:
     void setWriteCompleteCallback(const TcpConnection::WriteCompleteCallback &cb) { writeCompleteCallback_ = cb; }
 
     void setThreadNum(int numThreads);
+    
+    // 设置业务线程池大小
+    void setBusinessThreadNum(int numThreads);
+    
+    // 提交业务任务到线程池
+    template<typename F, typename... Args>
+    auto submitBusinessTask(F&& f, Args&&... args) -> std::future<typename std::invoke_result<F, Args...>::type>;
+    
+    // 异步执行业务逻辑，完成后在IO线程中执行回调
+    void executeBusinessAsync(const HttpRequest& req, HttpResponse* resp, AsyncBusinessCallback callback);
+    
     void start();
 
 private:
@@ -55,6 +71,7 @@ private:
     const bool ssl_;
     std::unique_ptr<Acceptor> acceptor_;
     std::shared_ptr<EventLoopThreadPool> threadPool_;
+    std::unique_ptr<ThreadPool> businessThreadPool_;  // 业务线程池
     std::unique_ptr<SslContext> sslContext_;
 
     TcpConnection::ConnectionCallback connectionCallback_;
@@ -68,3 +85,12 @@ private:
     int nextConnId_;
     ConnectionMap connections_;
 };
+
+// 模板方法实现
+template<typename F, typename... Args>
+auto TcpServer::submitBusinessTask(F&& f, Args&&... args) -> std::future<typename std::invoke_result<F, Args...>::type> {
+    if (!businessThreadPool_) {
+        throw std::runtime_error("Business thread pool not initialized");
+    }
+    return businessThreadPool_->enqueue(std::forward<F>(f), std::forward<Args>(args)...);
+}

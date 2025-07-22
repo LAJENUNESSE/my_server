@@ -11,6 +11,7 @@ TcpServer::TcpServer(EventLoop *loop,
       name_(nameArg),
       acceptor_(new Acceptor(loop, listenAddr, true)), // 假设总是复用端口
       threadPool_(new EventLoopThreadPool(loop, name_)),
+      businessThreadPool_(nullptr),  // 延迟初始化
       ssl_(ssl),
       started_(0),
       nextConnId_(1)
@@ -41,6 +42,35 @@ TcpServer::~TcpServer()
 void TcpServer::setThreadNum(int numThreads)
 {
     threadPool_->setThreadNum(numThreads);
+}
+
+void TcpServer::setBusinessThreadNum(int numThreads)
+{
+    if (numThreads > 0) {
+        businessThreadPool_ = std::make_unique<ThreadPool>(numThreads);
+        spdlog::info("TcpServer [{}] business thread pool initialized with {} threads", name_, numThreads);
+    }
+}
+
+void TcpServer::executeBusinessAsync(const HttpRequest& req, HttpResponse* resp, AsyncBusinessCallback callback) {
+    if (!businessThreadPool_) {
+        // 如果没有业务线程池，直接在当前线程执行
+        callback(req, resp, [](){});
+        return;
+    }
+    
+    // 提交到业务线程池执行
+    auto task = [this, req, resp, callback]() {
+        // 创建一个回调，在业务逻辑完成后回到IO线程
+        auto ioCallback = [this, resp]() {
+            // 这个回调将在IO线程中执行，可以安全地操作响应
+            // 实际的响应发送已经在业务逻辑中完成
+        };
+        
+        callback(req, resp, ioCallback);
+    };
+    
+    businessThreadPool_->enqueue(task);
 }
 
 void TcpServer::start()

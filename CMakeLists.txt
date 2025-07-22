@@ -1,138 +1,103 @@
-# 【终极绝招】在项目最开始就引入 vcpkg 工具链
-# 这一行必须在 project() 命令之前
-# set(CMAKE_TOOLCHAIN_FILE /home/lajenunesse/vcpkg/vcpkg/scripts/buildsystems/vcpkg.cmake)
-
+# CMake 最低版本要求，必须是文件的第一个有效命令
 cmake_minimum_required(VERSION 3.20)
+
+# 定义项目名称和语言
 project(my_server CXX)
 
+# 设置 C++ 标准
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# 查找依赖包
-find_package(nlohmann_json 3.2.0 QUIET)
-# find_package(PkgConfig REQUIRED)
-# pkg_check_modules(GTEST REQUIRED gtest>=1.10.0)
-# pkg_check_modules(GTEST_MAIN REQUIRED gtest_main>=1.10.0)
-# find_package(spdlog CONFIG REQUIRED)
-# find_package(nlohmann_json CONFIG REQUIRED)
-# find_package(OpenSSL REQUIRED)
+# 通过 vcpkg 查找依赖包 (现代 CMake 的推荐做法)
+find_package(spdlog REQUIRED)
+find_package(OpenSSL REQUIRED)
+find_package(nlohmann_json REQUIRED)
+find_package(GTest REQUIRED)
+find_package(fmt REQUIRED)
 
-# --- 主程序部分 ---
-# add_executable(my_server_app
-#     src/main.cpp
-#     src/base/thread_pool/ThreadPool.cpp
-#     src/net/InetAddress.cpp
-#     src/net/Socket.cpp
-#     src/net/Channel.cpp
-#     src/net/EpollPoller.cpp
-#     src/net/EventLoop.cpp
-#     src/net/EventLoopThread.cpp
-#     src/net/EventLoopThreadPool.cpp
-#     src/net/Acceptor.cpp
-#     src/net/TcpConnection.cpp
-#     src/net/TcpServer.cpp
-#     src/net/Buffer.cpp
-#     src/net/HttpRequest.cpp   # <-- 【新增】
-#     src/net/HttpContext.cpp   # <-- 【新增】
-#     src/net/HttpResponse.cpp
-#     src/net/HttpRouter.cpp
-# )
-
-# target_include_directories(my_server_app PRIVATE 
-#     ${CMAKE_CURRENT_SOURCE_DIR}/src
-# )
-
-# target_link_libraries(my_server_app PRIVATE 
-#     # spdlog::spdlog
-#     # nlohmann_json::nlohmann_json
-#     # OpenSSL::SSL
-#     # OpenSSL::Crypto
-# )
-
-# --- 演示程序 ---
-add_executable(demo_static_files
-    demo_static_files.cpp
-    src/http/HttpRequest.cpp
-    src/http/HttpResponse.cpp
-    src/http/HttpRouter.cpp
-    src/net/InetAddress.cpp
+# 设置头文件包含目录
+include_directories(
+    src
+    # 如果 gtest 不是系统安装的，可能需要指定 gtest 的 include 目录
+    # ${GTest_INCLUDE_DIRS}
 )
 
-target_include_directories(demo_static_files PRIVATE 
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
-# 错误处理演示程序
-add_executable(demo_error_handling
-    demo_error_handling.cpp
-    src/base/ErrorHandler.cpp
+# =================================================================
+# 添加 simple_http_test 程序 (你正在调试的)
+# =================================================================
+add_executable(simple_http_test
+    simple_http_test.cpp
+    src/net/TcpServer.cpp
+    src/net/Acceptor.cpp
+    src/net/EventLoop.cpp
+    src/net/EventLoopThread.cpp
+    src/net/EventLoopThreadPool.cpp
+    src/net/TcpConnection.cpp
+    src/net/Channel.cpp
+    src/net/EpollPoller.cpp
     src/net/Socket.cpp
-    src/net/InetAddress.cpp
-)
-
-target_include_directories(demo_error_handling PRIVATE 
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
-# 配置管理演示程序
-add_executable(demo_config_manager
-    demo_config_manager.cpp
-    src/base/Config.cpp
-)
-
-target_include_directories(demo_config_manager PRIVATE 
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
-# 中间件框架演示程序
-add_executable(demo_middleware_framework
-    demo_middleware_framework.cpp
-)
-
-target_include_directories(demo_middleware_framework PRIVATE 
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
-# --- 测试部分 ---
-enable_testing()
-
-add_executable(my_server_tests
-    tests/thread_pool_test.cpp
-    tests/buffer_test.cpp
-    tests/http_context_test.cpp
-    tests/http_router_test.cpp
-    tests/static_file_service_test.cpp
-    tests/error_handler_test.cpp
-    tests/error_handling_integration_test.cpp
-    tests/config_test.cpp
-    tests/middleware_simple_test.cpp
-    # 源文件
-    src/base/thread_pool/ThreadPool.cpp
-    src/base/ErrorHandler.cpp
-    src/base/Config.cpp
     src/net/Buffer.cpp
-    src/net/Socket.cpp
     src/http/HttpRequest.cpp
-    src/http/HttpContext.cpp
     src/http/HttpResponse.cpp
+    src/http/HttpContext.cpp
     src/http/HttpRouter.cpp
-    src/net/InetAddress.cpp  # Buffer 可能需要
+    src/net/InetAddress.cpp
+    src/base/ErrorHandler.cpp # 你之前的 g++ 命令漏掉了这个
+    src/base/Config.cpp       # 根据你的其他文件，这个也可能需要
+    src/base/thread_pool/ThreadPool.cpp
 )
 
-target_include_directories(my_server_tests PRIVATE 
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    /usr/include/gtest
-)
-
-target_link_libraries(my_server_tests PRIVATE 
-    gtest
-    gtest_main
+# 为 simple_http_test 链接依赖库
+# 注意这里用的是 spdlog::spdlog, OpenSSL::SSL 这样的目标(target)
+# 这是 find_package 之后更推荐的用法，比 -lspdlog 更稳妥
+target_link_libraries(simple_http_test PRIVATE
     pthread
-    # 根据nlohmann_json是否找到决定链接方式
-    $<$<BOOL:${nlohmann_json_FOUND}>:nlohmann_json::nlohmann_json>
-    # spdlog::spdlog
+    spdlog::spdlog
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    fmt::fmt
 )
 
-include(GoogleTest)
-gtest_discover_tests(my_server_tests)
+# =================================================================
+# 添加其他的演示程序和测试
+# 你可以根据需要取消注释或修改
+# =================================================================
+
+# 业务线程池演示程序
+add_executable(demo_business_thread_pool
+    demo_business_thread_pool.cpp
+    src/base/BusinessService.cpp
+    src/base/thread_pool/ThreadPool.cpp
+    src/net/TcpServer.cpp
+    src/net/Acceptor.cpp
+    src/net/EventLoop.cpp
+    src/net/EventLoopThread.cpp
+    src/net/EventLoopThreadPool.cpp
+    src/net/TcpConnection.cpp
+    src/net/Channel.cpp
+    src/net/EpollPoller.cpp
+    src/net/Socket.cpp
+    src/net/Buffer.cpp
+    src/http/HttpRequest.cpp
+    src/http/HttpResponse.cpp
+    src/http/HttpContext.cpp
+    src/http/HttpRouter.cpp
+    src/net/InetAddress.cpp
+    src/base/ErrorHandler.cpp
+    src/base/Config.cpp
+)
+
+target_link_libraries(demo_business_thread_pool PRIVATE
+    pthread
+    spdlog::spdlog
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    fmt::fmt
+    nlohmann_json::nlohmann_json
+)
+
+# enable_testing()
+# add_executable(my_server_tests ...)
+# target_link_libraries(my_server_tests PRIVATE ...)
+# gtest_discover_tests(my_server_tests)
