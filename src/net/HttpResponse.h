@@ -19,7 +19,8 @@ public:
         k401Unauthorized = 401,     // 未经授权：请求需要用户验证或授权
         k403Forbidden = 403,        // 禁止访问：服务器理解请求但拒绝执行（通常因权限不足）
         k404NotFound = 404,         // 资源不存在：服务器找不到请求的资源
-        k500InternalError = 500     // 服务器内部错误：服务器处理请求时发生意外错误
+        k500InternalError = 500,    // 服务器内部错误：服务器处理请求时发生意外错误
+        k503ServiceUnavailable = 503 // 服务不可用：服务器暂时过载或维护中
     };
 
     explicit HttpResponse(bool close)

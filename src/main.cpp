@@ -10,6 +10,7 @@
 #include "base/ApplicationService.h"
 #include "base/UserAuthService.h"
 #include "base/MetricsService.h"
+#include "base/HealthCheckService.h"
 #include "base/StructuredLogger.h"
 #include "base/TraceContext.h"
 #include "spdlog/spdlog.h"
@@ -37,13 +38,17 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     auto userAuthService = std::make_shared<base::SimpleUserAuthService>();
     container->registerSingleton<base::IUserAuthService>(userAuthService);
     
+    // 注册健康检查服务
+    auto healthCheckService = std::make_shared<base::HealthCheckService>(container);
+    container->registerSingleton<base::HealthCheckService>(healthCheckService);
+    
     // 注册应用服务
     auto appService = std::make_shared<base::ApplicationService>(container);
     container->registerSingleton<base::ApplicationService>(appService);
     
     LOG_INFO_JSON("Service container initialized", {
-        {"services_registered", 3},
-        {"services", {"MetricsService", "UserAuthService", "ApplicationService"}},
+        {"services_registered", 4},
+        {"services", {"MetricsService", "UserAuthService", "HealthCheckService", "ApplicationService"}},
         {"component", "ServiceContainer"}
     });
     return container;
@@ -89,11 +94,26 @@ createConnectionCallback(std::shared_ptr<base::MetricsService> metricsService) {
  * @brief 配置HTTP路由
  * @param router HTTP路由器
  * @param appService 应用服务实例
+ * @param serviceContainer 服务容器
  */
-void setupRoutes(HttpRouter& router, std::shared_ptr<base::ApplicationService> appService) {
+void setupRoutes(HttpRouter& router, 
+                std::shared_ptr<base::ApplicationService> appService,
+                std::shared_ptr<base::ServiceContainer> serviceContainer) {
     auto metricsMiddleware = appService->getMetricsMiddleware();
+    auto healthCheckService = serviceContainer->getService<base::HealthCheckService>();
     
-    // 使用指标中间件包装路由处理函数
+    // 健康检查端点 - 不需要指标包装，因为这些是基础设施端点
+    router.addRoute(HttpRequest::kGet, "/health", 
+        [healthCheckService](const HttpRequest& req, HttpResponse* resp) {
+            healthCheckService->handleHealthCheck(req, resp);
+        });
+    
+    router.addRoute(HttpRequest::kGet, "/ready", 
+        [healthCheckService](const HttpRequest& req, HttpResponse* resp) {
+            healthCheckService->handleReadinessCheck(req, resp);
+        });
+    
+    // 业务端点 - 使用指标中间件包装
     router.addRoute(HttpRequest::kGet, "/", 
         metricsMiddleware->wrapHandler([appService](const HttpRequest& req, HttpResponse* resp) {
             appService->handleHomepage(req, resp);
@@ -109,14 +129,17 @@ void setupRoutes(HttpRouter& router, std::shared_ptr<base::ApplicationService> a
             appService->handleLogin(req, resp);
         }));
     
-    // 添加指标端点 - 这个不需要包装，因为它就是输出指标的
+    // 指标端点 - 不需要包装，因为它就是输出指标的
     router.addRoute(HttpRequest::kGet, "/metrics", 
         [appService](const HttpRequest& req, HttpResponse* resp) {
             appService->handleMetrics(req, resp);
         });
     
     LOG_INFO_JSON("HTTP routes configured successfully", {
-        {"routes_count", 4},
+        {"routes_count", 6},
+        {"health_endpoints", {"/health", "/ready"}},
+        {"business_endpoints", {"/", "/hello", "/api/login"}},
+        {"monitoring_endpoints", {"/metrics"}},
         {"metrics_middleware_enabled", true},
         {"component", "Router"}
     });
@@ -153,7 +176,7 @@ int main(int argc, char *argv[])
 
         // 创建HTTP路由器并配置路由
         HttpRouter router;
-        setupRoutes(router, appService);
+        setupRoutes(router, appService, serviceContainer);
 
         // 设置服务器回调
         auto connectionCallback = createConnectionCallback(metricsService);
