@@ -27,7 +27,7 @@ env:
   # VCPKG_BINARY_SOURCES: clear;x-gha,readwrite
 
 jobs:
-  # ==============================================================================
+# ==============================================================================
   # Job 1: 代码质量检查和单元测试
   # ==============================================================================
   test:
@@ -38,16 +38,12 @@ jobs:
     - name: 📥 Checkout Code
       uses: actions/checkout@v4
       with:
-        submodules: recursive
+        submodules: recursive # 我们需要检出子模块，因为vcpkg可能会用到
 
-    # ==============================================================================
-    # 核心修改点在这里
-    # ==============================================================================
     - name: 🧐 (调试) 验证工作区文件
       run: ls -laR
-    # ==============================================================================
 
-    - name: 🛠️ Setup Build Environment
+    - name: 🛠️ Setup Build Environment & Dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y \
@@ -64,17 +60,16 @@ jobs:
       uses: lukka/run-vcpkg@v11
       with:
         # 明确告诉vcpkg，我们的清单文件叫vcpkg.json
-        vcpkgJsonGlob: vcpkg.json
-    
-    # --- 后面的步骤保持不变 ---
-    
+        # 并且我们不使用二进制缓存，优先保证编译成功
+        vcpkgJsonGlob: 'vcpkg.json'
+
     - name: 🔧 Configure CMake
       run: |
         cmake -B build \
           -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
           -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake \
           -DVCPKG_TARGET_TRIPLET=x64-linux
-    
+
     - name: 🏗️ Build Project
       run: |
         cmake --build build --config ${{ env.BUILD_TYPE }} --parallel $(nproc)
@@ -83,7 +78,7 @@ jobs:
       run: |
         cd build
         ./my_server_tests --gtest_output=xml:test_results.xml
-    
+
     - name: 📊 Publish Test Results
       uses: dorny/test-reporter@v1
       if: always()
@@ -91,12 +86,12 @@ jobs:
         name: 'Unit Test Results'
         path: 'build/test_results.xml'
         reporter: 'java-junit'
-    
+
     - name: 🔍 Verify Server Binary
       run: |
         ls -la build/my_server_app
         file build/my_server_app
-    
+
     - name: 📤 Upload Build Artifacts
       uses: actions/upload-artifact@v4
       with:
