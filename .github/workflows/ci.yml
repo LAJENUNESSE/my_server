@@ -24,7 +24,7 @@ env:
   
   # 构建配置
   BUILD_TYPE: Release
-  VCPKG_BINARY_SOURCES: clear;x-gha,readwrite
+  # VCPKG_BINARY_SOURCES: clear;x-gha,readwrite
 
 jobs:
   # ==============================================================================
