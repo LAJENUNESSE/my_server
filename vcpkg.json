@@ -1,11 +1,13 @@
 {
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "my-server",
   "version": "2.0.0",
   "description": "Enterprise-grade C++ HTTP Server with Dependency Injection, Metrics, and Structured Logging",
   "dependencies": [
     "nlohmann-json",
     "spdlog",
-    "gtest"
+    "gtest",
+    "openssl"
   ],
-  "builtin-baseline": "2024.11.16"
+  "builtin-baseline": "a1de1a50b1b36e8f49514f7d4575f62f1d244a1e"
 }
