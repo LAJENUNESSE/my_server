@@ -1,5 +1,5 @@
 #include "ApplicationService.h"
-#include "spdlog/spdlog.h"
+#include "StructuredLogger.h"
 #include "nlohmann/json.hpp"
 
 namespace base {
@@ -17,18 +17,27 @@ void ApplicationService::initializeServices() {
         // 创建指标中间件
         metricsMiddleware_ = std::make_shared<HttpMetricsMiddleware>(metricsService_);
         
-        spdlog::debug("ApplicationService initialized with required services");
+        LOG_DEBUG_JSON("ApplicationService initialized with required services");
     } catch (const std::exception& e) {
-        spdlog::error("Failed to initialize ApplicationService: {}", e.what());
+        base::StructuredLogger::logError("Failed to initialize ApplicationService", "ApplicationService", {
+            {"error_type", "service_initialization_failed"},
+            {"exception_message", e.what()}
+        });
         throw;
     }
 }
 
 void ApplicationService::handleLogin(const HttpRequest& req, HttpResponse* resp) {
-    spdlog::debug("Processing login request");
+    LOG_DEBUG_JSON("Processing login request");
 
     // 检查请求方法是否为 POST
     if (req.method() != HttpRequest::kPost) {
+        LOG_WARN_JSON("Login request with invalid method", {
+            {"expected_method", "POST"},
+            {"actual_method", req.method()},
+            {"error_type", "invalid_http_method"}
+        });
+        
         resp->setStatusCode(HttpResponse::k400BadRequest);
         resp->setContentType("application/json");
         resp->setBody("{\"status\":\"error\", \"message\":\"Please use POST method.\"}");
@@ -37,6 +46,12 @@ void ApplicationService::handleLogin(const HttpRequest& req, HttpResponse* resp)
 
     // 检查 Content-Type 是否为 application/json
     if (req.getHeader("Content-Type") != "application/json") {
+        LOG_WARN_JSON("Login request with invalid content type", {
+            {"expected_content_type", "application/json"},
+            {"actual_content_type", req.getHeader("Content-Type")},
+            {"error_type", "invalid_content_type"}
+        });
+        
         resp->setStatusCode(HttpResponse::k400BadRequest);
         resp->setContentType("application/json");
         resp->setBody("{\"status\":\"error\", \"message\":\"Content-Type must be application/json.\"}");
@@ -50,11 +65,22 @@ void ApplicationService::handleLogin(const HttpRequest& req, HttpResponse* resp)
         std::string password = jsonData.value("password", "");
 
         if (username.empty() || password.empty()) {
+            LOG_WARN_JSON("Login request with missing credentials", {
+                {"username_provided", !username.empty()},
+                {"password_provided", !password.empty()},
+                {"error_type", "missing_credentials"}
+            });
+            
             resp->setStatusCode(HttpResponse::k400BadRequest);
             resp->setContentType("application/json");
             resp->setBody("{\"status\":\"error\", \"message\":\"Username and password are required.\"}");
             return;
         }
+
+        LOG_INFO_JSON("Login attempt", {
+            {"username", username},
+            {"operation", "user_authentication"}
+        });
 
         // 使用认证服务进行验证
         bool isAuthenticated = userAuthService_->authenticate(username, password);
@@ -70,21 +96,43 @@ void ApplicationService::handleLogin(const HttpRequest& req, HttpResponse* resp)
                 response["user"] = nlohmann::json::parse(userInfo);
             }
 
+            LOG_INFO_JSON("Login successful", {
+                {"username", username},
+                {"operation", "user_authentication"},
+                {"result", "success"}
+            });
+
             resp->setStatusCode(HttpResponse::k200Ok);
             resp->setContentType("application/json");
             resp->setBody(response.dump());
         } else {
+            LOG_WARN_JSON("Login failed", {
+                {"username", username},
+                {"operation", "user_authentication"},
+                {"result", "failed"},
+                {"reason", "invalid_credentials"}
+            });
+            
             resp->setStatusCode(HttpResponse::k401Unauthorized);
             resp->setContentType("application/json");
             resp->setBody("{\"status\":\"error\", \"message\":\"Invalid username or password\"}");
         }
     } catch (const nlohmann::json::parse_error& e) {
-        spdlog::warn("JSON parse error in login request: {}", e.what());
+        base::StructuredLogger::logError("JSON parse error in login request", "ApplicationService", {
+            {"error_type", "json_parse_error"},
+            {"parse_error", e.what()},
+            {"request_body_size", req.body().size()}
+        });
+        
         resp->setStatusCode(HttpResponse::k400BadRequest);
         resp->setContentType("application/json");
         resp->setBody("{\"status\":\"error\", \"message\":\"Invalid JSON format.\"}");
     } catch (const std::exception& e) {
-        spdlog::error("Error processing login request: {}", e.what());
+        base::StructuredLogger::logError("Error processing login request", "ApplicationService", {
+            {"error_type", "unexpected_error"},
+            {"exception_message", e.what()}
+        });
+        
         resp->setStatusCode(HttpResponse::k500InternalError);
         resp->setContentType("application/json");
         resp->setBody("{\"status\":\"error\", \"message\":\"Internal server error\"}");
@@ -92,7 +140,7 @@ void ApplicationService::handleLogin(const HttpRequest& req, HttpResponse* resp)
 }
 
 void ApplicationService::handleHomepage(const HttpRequest& req, HttpResponse* resp) {
-    spdlog::debug("Processing homepage request");
+    LOG_DEBUG_JSON("Processing homepage request");
     
     resp->setStatusCode(HttpResponse::k200Ok);
     resp->setStatusMessage("OK");
@@ -101,7 +149,7 @@ void ApplicationService::handleHomepage(const HttpRequest& req, HttpResponse* re
 }
 
 void ApplicationService::handleHello(const HttpRequest& req, HttpResponse* resp) {
-    spdlog::debug("Processing hello request");
+    LOG_DEBUG_JSON("Processing hello request");
     
     resp->setStatusCode(HttpResponse::k200Ok);
     resp->setStatusMessage("OK");
@@ -110,7 +158,7 @@ void ApplicationService::handleHello(const HttpRequest& req, HttpResponse* resp)
 }
 
 void ApplicationService::handleMetrics(const HttpRequest& req, HttpResponse* resp) {
-    spdlog::debug("Processing metrics request");
+    LOG_DEBUG_JSON("Processing metrics request");
     metricsMiddleware_->handleMetricsRequest(req, resp);
 }
 

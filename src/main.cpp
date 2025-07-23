@@ -10,6 +10,8 @@
 #include "base/ApplicationService.h"
 #include "base/UserAuthService.h"
 #include "base/MetricsService.h"
+#include "base/StructuredLogger.h"
+#include "base/TraceContext.h"
 #include "spdlog/spdlog.h"
 #include "nlohmann/json.hpp"
 #include <string>
@@ -39,7 +41,11 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     auto appService = std::make_shared<base::ApplicationService>(container);
     container->registerSingleton<base::ApplicationService>(appService);
     
-    spdlog::info("All services initialized successfully");
+    LOG_INFO_JSON("Service container initialized", {
+        {"services_registered", 3},
+        {"services", {"MetricsService", "UserAuthService", "ApplicationService"}},
+        {"component", "ServiceContainer"}
+    });
     return container;
 }
 
@@ -56,10 +62,20 @@ std::function<void(const std::shared_ptr<TcpConnection>&)>
 createConnectionCallback(std::shared_ptr<base::MetricsService> metricsService) {
     return [metricsService](const std::shared_ptr<TcpConnection>& conn) {
         if (conn->connected()) {
-            spdlog::info("Connection UP : {}", conn->peerAddress().toIpPort());
+            LOG_INFO_JSON("New connection established", {
+                {"type", "connection_event"},
+                {"event", "connection_up"},
+                {"peer_address", conn->peerAddress().toIpPort()},
+                {"component", "TcpServer"}
+            });
             metricsService->recordConnection();
         } else {
-            spdlog::info("Connection DOWN : {}", conn->peerAddress().toIpPort());
+            LOG_INFO_JSON("Connection closed", {
+                {"type", "connection_event"},
+                {"event", "connection_down"},
+                {"peer_address", conn->peerAddress().toIpPort()},
+                {"component", "TcpServer"}
+            });
             metricsService->recordDisconnection();
         }
     };
@@ -99,7 +115,11 @@ void setupRoutes(HttpRouter& router, std::shared_ptr<base::ApplicationService> a
             appService->handleMetrics(req, resp);
         });
     
-    spdlog::info("HTTP routes configured successfully with metrics middleware");
+    LOG_INFO_JSON("HTTP routes configured successfully", {
+        {"routes_count", 4},
+        {"metrics_middleware_enabled", true},
+        {"component", "Router"}
+    });
 }
 
 // =================================================================
@@ -108,10 +128,17 @@ void setupRoutes(HttpRouter& router, std::shared_ptr<base::ApplicationService> a
 
 int main(int argc, char *argv[])
 {
-    // 初始化日志和配置
-    spdlog::set_pattern("[%Y-%m-%d %H:%M:%S.%e] %v");
+    // 初始化结构化日志系统
+    base::StructuredLogger::initialize(spdlog::level::debug, true, false);
+    
+    // 初始化配置
     Config::instance().load("server.json");
-    spdlog::info("Starting HTTP server with dependency injection...");
+    
+    LOG_INFO_JSON("Starting HTTP server with enhanced enterprise features", {
+        {"version", "2.0"},
+        {"features", {"dependency_injection", "metrics", "structured_logging"}},
+        {"component", "Main"}
+    });
 
     try {
         // 初始化服务容器和所有服务
@@ -136,14 +163,27 @@ int main(int argc, char *argv[])
 
         // 配置线程池并启动服务器
         server.setThreadNum(Config::instance().getThreadNum());
-        spdlog::info("Server configured with {} threads", Config::instance().getThreadNum());
+        
+        LOG_INFO_JSON("Server configuration completed", {
+            {"port", Config::instance().getPort()},
+            {"thread_count", Config::instance().getThreadNum()},
+            {"component", "TcpServer"}
+        });
         
         server.start();
-        spdlog::info("HTTP server started on port {}", Config::instance().getPort());
+        
+        LOG_INFO_JSON("HTTP server started successfully", {
+            {"port", Config::instance().getPort()},
+            {"status", "ready_to_accept_connections"},
+            {"component", "TcpServer"}
+        });
         
         loop.loop();
     } catch (const std::exception& e) {
-        spdlog::error("Server startup failed: {}", e.what());
+        base::StructuredLogger::logError("Server startup failed", "Main", {
+            {"error_type", "startup_failure"},
+            {"exception_message", e.what()}
+        });
         return 1;
     }
 

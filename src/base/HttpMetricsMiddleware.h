@@ -1,6 +1,8 @@
 #pragma once
 
 #include "MetricsService.h"
+#include "TraceContext.h"
+#include "StructuredLogger.h"
 #include "../net/HttpRequest.h"
 #include "../net/HttpResponse.h"
 #include <memory>
