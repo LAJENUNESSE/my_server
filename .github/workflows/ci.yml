@@ -27,7 +27,7 @@ env:
   # VCPKG_BINARY_SOURCES: clear;x-gha,readwrite
 
 jobs:
-# ==============================================================================
+  # ==============================================================================
   # Job 1: 代码质量检查和单元测试
   # ==============================================================================
   test:
@@ -38,10 +38,7 @@ jobs:
     - name: 📥 Checkout Code
       uses: actions/checkout@v4
 
-    - name: 🧐 (调试) 验证工作区文件
-      run: ls -laR
-
-    - name: 🛠️ Setup Build Environment & Dependencies
+    - name: 🛠️ Setup Build Environment
       run: |
         sudo apt-get update
         sudo apt-get install -y \
@@ -53,20 +50,29 @@ jobs:
           zip \
           unzip \
           tar
-    
-    - name: 📦 Setup vcpkg
-      uses: lukka/run-vcpkg@v11
-      with:
-        # 明确告诉vcpkg，我们的清单文件叫vcpkg.json
-        # 并且我们不使用二进制缓存，优先保证编译成功
-        vcpkgJsonGlob: 'vcpkg.json'
 
+    # ==============================================================================
+    # 核心修正：我们不再使用 run-vcpkg，而是手动安装 vcpkg
+    # ==============================================================================
+    - name: 📦 Manually Install vcpkg
+      run: |
+        # 1. 克隆 vcpkg 仓库
+        git clone https://github.com/microsoft/vcpkg.git
+        
+        # 2. 切换到我们 vcpkg.json 文件中指定的那个精确版本
+        cd vcpkg
+        git checkout a1de1a50b1b36e8f49514f7d4575f62f1d244a1e
+        cd ..
+
+        # 3. 运行 vcpkg 的启动脚本来编译它自己
+        ./vcpkg/bootstrap-vcpkg.sh
+    
     - name: 🔧 Configure CMake
       run: |
+        # 注意：这里的 CMAKE_TOOLCHAIN_FILE 路径现在指向我们手动安装的 vcpkg
         cmake -B build \
           -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
-          -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake \
-          -DVCPKG_TARGET_TRIPLET=x64-linux
+          -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake
 
     - name: 🏗️ Build Project
       run: |
@@ -76,7 +82,7 @@ jobs:
       run: |
         cd build
         ./my_server_tests --gtest_output=xml:test_results.xml
-
+    
     - name: 📊 Publish Test Results
       uses: dorny/test-reporter@v1
       if: always()
@@ -84,11 +90,6 @@ jobs:
         name: 'Unit Test Results'
         path: 'build/test_results.xml'
         reporter: 'java-junit'
-
-    - name: 🔍 Verify Server Binary
-      run: |
-        ls -la build/my_server_app
-        file build/my_server_app
 
     - name: 📤 Upload Build Artifacts
       uses: actions/upload-artifact@v4
