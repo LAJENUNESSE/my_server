@@ -166,7 +166,7 @@ jobs:
           BUILD_TYPE=${{ env.BUILD_TYPE }}
           PROJECT_VERSION=${{ env.PROJECT_VERSION }}
 
-  # ==============================================================================
+# ==============================================================================
   # Job 3: 安全扫描和代码质量分析
   # ==============================================================================
   security:
@@ -186,13 +186,25 @@ jobs:
       uses: github/codeql-action/init@v3
       with:
         languages: cpp
+        
+    # ==============================================================================
+    # 核心修正：让这里的编译步骤，也使用vcpkg
+    # ==============================================================================
+    - name: 📦 Manually Install vcpkg (for Security Scan)
+      run: |
+        set -e
+        git clone https://github.com/microsoft/vcpkg.git
+        cd vcpkg
+        git checkout a1de1a50b1b36e8f49514f7d4575f62f1d244a1e
+        ./bootstrap-vcpkg.sh
     
     - name: 🏗️ Build for Analysis
       run: |
-        sudo apt-get update
-        sudo apt-get install -y build-essential cmake
-        cmake -B build -DCMAKE_BUILD_TYPE=Debug
+        cmake -B build \
+          -DCMAKE_BUILD_TYPE=Debug \
+          -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake
         cmake --build build --parallel $(nproc)
+    # ==============================================================================
     
     - name: 📊 Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v3
