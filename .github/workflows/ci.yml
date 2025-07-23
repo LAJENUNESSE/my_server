@@ -37,8 +37,6 @@ jobs:
     steps:
     - name: 📥 Checkout Code
       uses: actions/checkout@v4
-      with:
-        submodules: recursive # 我们需要检出子模块，因为vcpkg可能会用到
 
     - name: 🧐 (调试) 验证工作区文件
       run: ls -laR
