@@ -27,7 +27,7 @@ env:
   # VCPKG_BINARY_SOURCES: clear;x-gha,readwrite
 
 jobs:
-# ==============================================================================
+  # ==============================================================================
   # Job 1: 代码质量检查和单元测试
   # ==============================================================================
   test:
@@ -35,8 +35,13 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
-    - name: 📥 Checkout Code
+    # ==============================================================================
+    # 核心修正：强制进行深度克隆，获取完整的Git历史
+    # ==============================================================================
+    - name: 📥 Checkout Code (Full Depth)
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0 # 0代表克隆所有历史记录
 
     - name: 🛠️ Setup Build Environment
       run: |
@@ -47,44 +52,21 @@ jobs:
           git \
           pkg-config
 
-    # ==============================================================================
-    # 核心修正：使用最纯粹、最隔离的方式手动安装 vcpkg
-    # ==============================================================================
-    - name: 📦 Manually Install vcpkg (Robust Version)
+    - name: 📦 Manually Install vcpkg
       run: |
-        # 0. 使用 'set -e' 保证任何一步失败，整个脚本立刻停止
         set -e
-
-        # 1. 创建一个隔离的目录，避免任何环境污染
-        mkdir vcpkg_build
-        cd vcpkg_build
-
-        # 2. 在隔离目录中，克隆 vcpkg 仓库
-        echo "--> Cloning vcpkg repository..."
         git clone https://github.com/microsoft/vcpkg.git
-
-        # 3. 进入仓库并检出我们需要的精确版本
         cd vcpkg
-        echo "--> Checking out baseline: a1de1a50b1b36e8f49514f7d4575f62f1d244a1e"
         git checkout a1de1a50b1b36e8f49514f7d4575f62f1d244a1e
-        
-        # 4. 运行 vcpkg 的启动脚本
-        echo "--> Bootstrapping vcpkg..."
         ./bootstrap-vcpkg.sh
-
-        # 5. 回到工作区根目录
-        cd ../..
+        cd ..
     
     - name: 🔧 Configure CMake
       run: |
-        # 注意：这里的 CMAKE_TOOLCHAIN_FILE 路径现在指向我们手动安装的 vcpkg
         cmake -B build \
           -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
-          -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg_build/vcpkg/scripts/buildsystems/vcpkg.cmake
+          -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake
 
-    # ==============================================================================
-    # 后面的步骤保持不变
-    # ==============================================================================
     - name: 🏗️ Build Project
       run: |
         cmake --build build --config ${{ env.BUILD_TYPE }} --parallel $(nproc)
