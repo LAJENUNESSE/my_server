@@ -7,5 +7,5 @@
     "spdlog",
     "gtest"
   ],
-  "builtin-baseline": "2024.07.12"
+  "builtin-baseline": "2024.11.16"
 }
