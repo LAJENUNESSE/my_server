@@ -1,0 +1,75 @@
+#pragma once
+
+#include "ServiceContainer.h"
+#include "UserAuthService.h"
+#include "MetricsService.h"
+#include "HttpMetricsMiddleware.h"
+#include "../net/HttpRequest.h"
+#include "../net/HttpResponse.h"
+#include <memory>
+
+namespace base {
+
+/**
+ * @brief 应用服务类
+ * 
+ * 这个类负责协调各种业务服务，处理HTTP请求的业务逻辑
+ * 它是网络层和业务层之间的桥梁
+ */
+class ApplicationService {
+public:
+    explicit ApplicationService(std::shared_ptr<ServiceContainer> container);
+    ~ApplicationService() = default;
+
+    // 禁止拷贝和移动
+    ApplicationService(const ApplicationService&) = delete;
+    ApplicationService& operator=(const ApplicationService&) = delete;
+    ApplicationService(ApplicationService&&) = delete;
+    ApplicationService& operator=(ApplicationService&&) = delete;
+
+    /**
+     * @brief 处理登录请求
+     * @param req HTTP请求对象
+     * @param resp HTTP响应对象指针
+     */
+    void handleLogin(const HttpRequest& req, HttpResponse* resp);
+
+    /**
+     * @brief 处理主页请求
+     * @param req HTTP请求对象
+     * @param resp HTTP响应对象指针
+     */
+    void handleHomepage(const HttpRequest& req, HttpResponse* resp);
+
+    /**
+     * @brief 处理Hello请求
+     * @param req HTTP请求对象
+     * @param resp HTTP响应对象指针
+     */
+    void handleHello(const HttpRequest& req, HttpResponse* resp);
+
+    /**
+     * @brief 处理指标请求
+     * @param req HTTP请求对象
+     * @param resp HTTP响应对象指针
+     */
+    void handleMetrics(const HttpRequest& req, HttpResponse* resp);
+
+    /**
+     * @brief 获取指标中间件
+     * @return 指标中间件的共享指针
+     */
+    std::shared_ptr<HttpMetricsMiddleware> getMetricsMiddleware() const {
+        return metricsMiddleware_;
+    }
+
+private:
+    std::shared_ptr<ServiceContainer> container_;
+    std::shared_ptr<IUserAuthService> userAuthService_;
+    std::shared_ptr<MetricsService> metricsService_;
+    std::shared_ptr<HttpMetricsMiddleware> metricsMiddleware_;
+
+    void initializeServices();
+};
+
+} // namespace base

@@ -19,6 +19,10 @@ find_package(OpenSSL REQUIRED)
 add_executable(my_server_app
     src/main.cpp
     src/base/thread_pool/ThreadPool.cpp
+    src/base/UserAuthService.cpp           # <-- 【新增】
+    src/base/ApplicationService.cpp        # <-- 【新增】
+    src/base/MetricsService.cpp            # <-- 【新增】
+    src/base/HttpMetricsMiddleware.cpp     # <-- 【新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -52,12 +56,25 @@ enable_testing()
 
 add_executable(my_server_tests
     tests/thread_pool_test.cpp
+    tests/service_container_test.cpp         # <-- 【新增】
+    tests/metrics_test.cpp                   # <-- 【新增】
     src/base/thread_pool/ThreadPool.cpp
+    src/base/UserAuthService.cpp             # <-- 【新增】
+    src/base/ApplicationService.cpp          # <-- 【新增】
+    src/base/MetricsService.cpp              # <-- 【新增】
+    src/base/HttpMetricsMiddleware.cpp       # <-- 【新增】
+    src/net/HttpRequest.cpp                  # <-- 【新增】
+    src/net/HttpResponse.cpp                 # <-- 【新增】
 )
 
 target_include_directories(my_server_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-target_link_libraries(my_server_tests PRIVATE GTest::gtest GTest::gmock GTest::gtest_main)
+target_link_libraries(my_server_tests PRIVATE 
+    GTest::gtest 
+    GTest::gtest_main
+    spdlog::spdlog
+    nlohmann_json::nlohmann_json
+)
 
 include(GoogleTest)
 gtest_discover_tests(my_server_tests)
