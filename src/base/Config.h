@@ -59,6 +59,24 @@ public:
         return data_.value("rate_limit", nlohmann::json::object()).value("rate", 5.0);
     }
 
+    /**
+     * @brief 获取数据库配置
+     * @return 数据库配置的JSON对象
+     */
+    nlohmann::json getDatabaseConfig() const
+    {
+        return data_.value("database", nlohmann::json::object());
+    }
+
+    /**
+     * @brief 获取Redis配置
+     * @return Redis配置的JSON对象
+     */
+    nlohmann::json getRedisConfig() const
+    {
+        return data_.value("redis", nlohmann::json::object());
+    }
+
 private:
     // 私有化构造函数、析构函数和拷贝操作，以实现单例
     Config() = default;

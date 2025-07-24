@@ -1,6 +1,6 @@
 # 【终极绝招】在项目最开始就引入 vcpkg 工具链
 # 这一行必须在 project() 命令之前
-set(CMAKE_TOOLCHAIN_FILE /home/liu69/vcpkg/scripts/buildsystems/vcpkg.cmake)
+set(CMAKE_TOOLCHAIN_FILE /home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake)
 
 cmake_minimum_required(VERSION 3.20)
 project(my_server CXX)
@@ -14,6 +14,8 @@ find_package(spdlog CONFIG REQUIRED)
 find_package(GTest CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED)
+find_package(libpqxx CONFIG REQUIRED)
+find_package(redis++ CONFIG REQUIRED)
 
 # --- 主程序部分 ---
 add_executable(my_server_app
@@ -25,6 +27,9 @@ add_executable(my_server_app
     src/base/HttpMetricsMiddleware.cpp     # <-- 【新增】
     src/base/TraceContext.cpp              # <-- 【新增】
     src/base/StructuredLogger.cpp          # <-- 【新增】
+    src/base/DatabaseService.cpp           # <-- 【Phase 4 新增】
+    src/base/CacheService.cpp              # <-- 【Phase 4 新增】
+    src/base/HealthCheckService.cpp        # <-- 【新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -51,7 +56,14 @@ target_link_libraries(my_server_app PRIVATE
     nlohmann_json::nlohmann_json
     OpenSSL::SSL
     OpenSSL::Crypto
+    libpqxx::pqxx
+    redis++::redis++_static
 )
+
+# 自动复制配置文件到构建目录
+configure_file(${CMAKE_SOURCE_DIR}/server.json ${CMAKE_BINARY_DIR}/server.json COPYONLY)
+configure_file(${CMAKE_SOURCE_DIR}/server.crt ${CMAKE_BINARY_DIR}/server.crt COPYONLY)
+configure_file(${CMAKE_SOURCE_DIR}/server.key ${CMAKE_BINARY_DIR}/server.key COPYONLY)
 
 # --- 测试部分 ---
 enable_testing()
@@ -68,6 +80,9 @@ add_executable(my_server_tests
     src/base/HttpMetricsMiddleware.cpp       # <-- 【新增】
     src/base/TraceContext.cpp                # <-- 【新增】
     src/base/StructuredLogger.cpp            # <-- 【新增】
+    src/base/DatabaseService.cpp             # <-- 【Phase 4 新增】
+    src/base/CacheService.cpp                # <-- 【Phase 4 新增】
+    src/base/HealthCheckService.cpp          # <-- 【新增】
     src/net/HttpRequest.cpp                  # <-- 【新增】
     src/net/HttpResponse.cpp                 # <-- 【新增】
 )
@@ -79,6 +94,10 @@ target_link_libraries(my_server_tests PRIVATE
     GTest::gtest_main
     spdlog::spdlog
     nlohmann_json::nlohmann_json
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    libpqxx::pqxx
+    redis++::redis++_static
 )
 
 include(GoogleTest)

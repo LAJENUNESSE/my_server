@@ -11,6 +11,8 @@
 #include "base/UserAuthService.h"
 #include "base/MetricsService.h"
 #include "base/HealthCheckService.h"
+#include "base/DatabaseService.h"
+#include "base/CacheService.h"
 #include "base/StructuredLogger.h"
 #include "base/TraceContext.h"
 #include "spdlog/spdlog.h"
@@ -34,8 +36,75 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     auto metricsService = std::make_shared<base::MetricsService>();
     container->registerSingleton<base::MetricsService>(metricsService);
     
-    // 注册用户认证服务
-    auto userAuthService = std::make_shared<base::SimpleUserAuthService>();
+    // 初始化数据库服务（如果配置了数据库）
+    std::shared_ptr<base::IDatabaseService> databaseService;
+    try {
+        auto dbConfig = Config::instance().getDatabaseConfig();
+        if (!dbConfig.empty() && !dbConfig["host"].get<std::string>().empty()) {
+            databaseService = std::make_shared<base::DatabaseService>(Config::instance());
+            container->registerSingleton<base::IDatabaseService>(databaseService);
+            
+            LOG_INFO_JSON("Database service initialized", {
+                {"host", dbConfig["host"]},
+                {"database", dbConfig["name"]},
+                {"component", "ServiceContainer"}
+            });
+        }
+    } catch (const std::exception& e) {
+        LOG_WARN_JSON("Database service initialization failed, using mock data", {
+            {"error", e.what()},
+            {"component", "ServiceContainer"}
+        });
+    }
+    
+    // 初始化缓存服务（优先Redis，失败时使用内存缓存）
+    std::shared_ptr<base::ICacheService> cacheService;
+    try {
+        auto redisConfig = Config::instance().getRedisConfig();
+        if (!redisConfig.empty() && !redisConfig["host"].get<std::string>().empty()) {
+            cacheService = std::make_shared<base::RedisCacheService>(Config::instance());
+            LOG_INFO_JSON("Redis cache service initialized", {
+                {"host", redisConfig["host"]},
+                {"port", redisConfig["port"]},
+                {"component", "ServiceContainer"}
+            });
+        } else {
+            throw std::runtime_error("Redis config not found, using memory cache");
+        }
+    } catch (const std::exception& e) {
+        LOG_WARN_JSON("Redis cache initialization failed, using memory cache", {
+            {"error", e.what()},
+            {"component", "ServiceContainer"}
+        });
+        cacheService = std::make_shared<base::MemoryCacheService>();
+    }
+    container->registerSingleton<base::ICacheService>(cacheService);
+    
+    // 注册用户认证服务（根据是否有数据库服务选择实现）
+    std::shared_ptr<base::IUserAuthService> userAuthService;
+    if (databaseService && cacheService) {
+        auto enhancedAuth = std::make_shared<base::EnhancedUserAuthService>(databaseService, cacheService);
+        
+        // 初始化数据库表结构
+        try {
+            enhancedAuth->initializeDatabase();
+            userAuthService = enhancedAuth;
+            LOG_INFO_JSON("Enhanced user auth service initialized with database support", {
+                {"component", "ServiceContainer"}
+            });
+        } catch (const std::exception& e) {
+            LOG_WARN_JSON("Enhanced auth service initialization failed, falling back to simple auth", {
+                {"error", e.what()},
+                {"component", "ServiceContainer"}
+            });
+            userAuthService = std::make_shared<base::SimpleUserAuthService>();
+        }
+    } else {
+        userAuthService = std::make_shared<base::SimpleUserAuthService>();
+        LOG_INFO_JSON("Simple user auth service initialized", {
+            {"component", "ServiceContainer"}
+        });
+    }
     container->registerSingleton<base::IUserAuthService>(userAuthService);
     
     // 注册健康检查服务
@@ -46,9 +115,12 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     auto appService = std::make_shared<base::ApplicationService>(container);
     container->registerSingleton<base::ApplicationService>(appService);
     
-    LOG_INFO_JSON("Service container initialized", {
-        {"services_registered", 4},
-        {"services", {"MetricsService", "UserAuthService", "HealthCheckService", "ApplicationService"}},
+    LOG_INFO_JSON("Service container initialized with Phase 4 enhancements", {
+        {"services_registered", 5},
+        {"services", {"MetricsService", "DatabaseService", "CacheService", "UserAuthService", "HealthCheckService", "ApplicationService"}},
+        {"database_enabled", databaseService != nullptr},
+        {"cache_type", databaseService ? "redis_or_memory" : "memory"},
+        {"auth_type", databaseService ? "enhanced" : "simple"},
         {"component", "ServiceContainer"}
     });
     return container;
