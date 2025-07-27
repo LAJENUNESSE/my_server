@@ -65,7 +65,7 @@ private:
  */
 class DatabaseConnectionPool {
 public:
-    explicit DatabaseConnectionPool(const Config& config);
+    explicit DatabaseConnectionPool(const ::Config& config);
     ~DatabaseConnectionPool();
 
     // 禁止拷贝和移动
@@ -159,8 +159,9 @@ public:
  * @brief 数据库服务实现
  */
 class DatabaseService : public IDatabaseService {
+
 public:
-    explicit DatabaseService(const Config& config);
+    explicit DatabaseService(const ::Config& config);
     ~DatabaseService() = default;
 
     // 禁止拷贝和移动

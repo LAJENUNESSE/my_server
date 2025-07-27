@@ -9,6 +9,49 @@ ApplicationService::ApplicationService(std::shared_ptr<ServiceContainer> contain
     initializeServices();
 }
 
+bool ApplicationService::initialize(const std::string& configPath) {
+    try {
+        // 初始化热重载配置
+        hotConfig_ = std::make_unique<HotReloadableConfig>(configPath);
+        if (!hotConfig_->initialize()) {
+            LOG_ERROR_JSON("Failed to initialize hot reloadable config");
+            return false;
+        }
+        
+        // 初始化配置监控服务
+        configWatchService_ = std::make_unique<ConfigWatchService>(configPath);
+        
+        // 注册配置变更回调
+        configWatchService_->onConfigChanged(
+            [this](const ::Config& newConfig) {
+                this->onConfigChanged(newConfig);
+            }
+        );
+        
+        LOG_INFO_JSON("ApplicationService hot reload initialized successfully");
+        return true;
+    } catch (const std::exception& e) {
+        LOG_ERROR_JSON("Failed to initialize ApplicationService hot reload", {
+            {"exception_message", e.what()}
+        });
+        return false;
+    }
+}
+
+void ApplicationService::startConfigWatch() {
+    if (configWatchService_) {
+        configWatchService_->start();
+        LOG_INFO_JSON("Configuration hot reload started");
+    }
+}
+
+void ApplicationService::stopConfigWatch() {
+    if (configWatchService_) {
+        configWatchService_->stop();
+        LOG_INFO_JSON("Configuration hot reload stopped");
+    }
+}
+
 void ApplicationService::initializeServices() {
     try {
         userAuthService_ = container_->getService<IUserAuthService>();
@@ -160,6 +203,38 @@ void ApplicationService::handleHello(const HttpRequest& req, HttpResponse* resp)
 void ApplicationService::handleMetrics(const HttpRequest& req, HttpResponse* resp) {
     LOG_DEBUG_JSON("Processing metrics request");
     metricsMiddleware_->handleMetricsRequest(req, resp);
+}
+
+void ApplicationService::onConfigChanged(const ::Config& newConfig) {
+    try {
+        // 热重载配置到HotReloadableConfig
+        if (hotConfig_ && hotConfig_->reloadConfig(newConfig)) {
+            LOG_INFO_JSON("Configuration hot reloaded successfully", {
+                {"action", "config_hot_reload"},
+                {"component", "ApplicationService"}
+            });
+            
+            // 通知服务容器配置已更新
+            if (container_) {
+                container_->onConfigurationChanged(newConfig);
+            }
+            
+            // 可以在这里添加其他需要响应配置变更的逻辑
+            // 例如：更新日志级别、重新初始化某些服务等
+            
+        } else {
+            LOG_ERROR_JSON("Failed to reload configuration", {
+                {"error_type", "config_reload_failed"},
+                {"component", "ApplicationService"}
+            });
+        }
+    } catch (const std::exception& e) {
+        LOG_ERROR_JSON("Exception during configuration reload", {
+            {"error_type", "config_reload_exception"},
+            {"exception_message", e.what()},
+            {"component", "ApplicationService"}
+        });
+    }
 }
 
 } // namespace base

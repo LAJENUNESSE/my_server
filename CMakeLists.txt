@@ -30,6 +30,9 @@ add_executable(my_server_app
     src/base/DatabaseService.cpp           # <-- 【Phase 4 新增】
     src/base/CacheService.cpp              # <-- 【Phase 4 新增】
     src/base/HealthCheckService.cpp        # <-- 【新增】
+    src/base/ServiceContainer.cpp          # <-- 【热重载新增】
+    src/base/ConfigWatchService.cpp        # <-- 【热重载新增】
+    src/base/HotReloadableConfig.cpp       # <-- 【热重载新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp

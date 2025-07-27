@@ -8,6 +8,9 @@
 #include <functional>
 #include <stdexcept>
 
+// 前向声明全局Config类
+class Config;
+
 namespace base {
 
 /**
@@ -98,6 +101,12 @@ public:
         services_.clear();
         factories_.clear();
     }
+
+    /**
+     * @brief 配置变更通知
+     * @param newConfig 新的配置对象
+     */
+    void onConfigurationChanged(const ::Config& newConfig);
 
 private:
     // 存储已注册的服务实例

@@ -9,7 +9,7 @@ namespace base {
 // RedisCacheService Implementation
 // =================================================================
 
-RedisCacheService::RedisCacheService(const Config& config) {
+RedisCacheService::RedisCacheService(const ::Config& config) {
     auto redisConfig = config.getRedisConfig();
     
     host_ = redisConfig.value("host", "localhost");

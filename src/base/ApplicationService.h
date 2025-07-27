@@ -4,6 +4,8 @@
 #include "UserAuthService.h"
 #include "MetricsService.h"
 #include "HttpMetricsMiddleware.h"
+#include "ConfigWatchService.h"
+#include "HotReloadableConfig.h"
 #include "../net/HttpRequest.h"
 #include "../net/HttpResponse.h"
 #include <memory>
@@ -26,6 +28,23 @@ public:
     ApplicationService& operator=(const ApplicationService&) = delete;
     ApplicationService(ApplicationService&&) = delete;
     ApplicationService& operator=(ApplicationService&&) = delete;
+
+    /**
+     * @brief 初始化应用服务（包括热重载功能）
+     * @param configPath 配置文件路径
+     * @return 是否初始化成功
+     */
+    bool initialize(const std::string& configPath);
+
+    /**
+     * @brief 启动热重载配置监控
+     */
+    void startConfigWatch();
+
+    /**
+     * @brief 停止热重载配置监控
+     */
+    void stopConfigWatch();
 
     /**
      * @brief 处理登录请求
@@ -68,8 +87,13 @@ private:
     std::shared_ptr<IUserAuthService> userAuthService_;
     std::shared_ptr<MetricsService> metricsService_;
     std::shared_ptr<HttpMetricsMiddleware> metricsMiddleware_;
+    
+    // 热重载相关组件
+    std::unique_ptr<HotReloadableConfig> hotConfig_;
+    std::unique_ptr<ConfigWatchService> configWatchService_;
 
     void initializeServices();
+    void onConfigChanged(const ::Config& newConfig);
 };
 
 } // namespace base

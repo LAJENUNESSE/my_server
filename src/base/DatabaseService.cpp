@@ -73,7 +73,7 @@ std::unique_ptr<pqxx::work> DatabaseConnection::beginTransaction() {
 // DatabaseConnectionPool Implementation
 // =================================================================
 
-DatabaseConnectionPool::DatabaseConnectionPool(const Config& config)
+DatabaseConnectionPool::DatabaseConnectionPool(const ::Config& config)
     : maxPoolSize_(config.getDatabaseConfig()["pool_size"].get<int>())
     , connectionTimeout_(config.getDatabaseConfig()["connection_timeout"].get<int>())
     , activeConnections_(0)
@@ -268,7 +268,7 @@ bool DatabaseConnectionPool::validateConnection(std::shared_ptr<DatabaseConnecti
 // DatabaseService Implementation
 // =================================================================
 
-DatabaseService::DatabaseService(const Config& config) {
+DatabaseService::DatabaseService(const ::Config& config) {
     try {
         connectionPool_ = std::make_unique<DatabaseConnectionPool>(config);
         

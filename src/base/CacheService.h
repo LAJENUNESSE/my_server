@@ -74,7 +74,7 @@ public:
  */
 class RedisCacheService : public ICacheService {
 public:
-    explicit RedisCacheService(const Config& config);
+    explicit RedisCacheService(const ::Config& config);
     ~RedisCacheService() = default;
 
     // 禁止拷贝和移动

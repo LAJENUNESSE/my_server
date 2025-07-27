@@ -223,15 +223,21 @@ void setupRoutes(HttpRouter& router,
 
 int main(int argc, char *argv[])
 {
+    const std::string configPath = "server.json";
+    
     // 初始化结构化日志系统
     base::StructuredLogger::initialize(spdlog::level::debug, true, false);
     
     // 初始化配置
-    Config::instance().load("server.json");
+    Config::instance().load(configPath);
     
-    LOG_INFO_JSON("Starting HTTP server with enhanced enterprise features", {
+    // 获取配置常量引用
+    const auto& config = Config::instance();
+    
+    LOG_INFO_JSON("Starting HTTP server with enhanced enterprise features and hot reload", {
         {"version", "2.0"},
-        {"features", {"dependency_injection", "metrics", "structured_logging"}},
+        {"features", {"dependency_injection", "metrics", "structured_logging", "hot_reload"}},
+        {"config_path", configPath},
         {"component", "Main"}
     });
 
@@ -241,9 +247,24 @@ int main(int argc, char *argv[])
         auto appService = serviceContainer->getService<base::ApplicationService>();
         auto metricsService = serviceContainer->getService<base::MetricsService>();
 
+        // 初始化热重载功能
+        if (!appService->initialize(configPath)) {
+            LOG_ERROR_JSON("Failed to initialize hot reload functionality");
+            return 1;
+        }
+        
+        // 启动配置监控
+        appService->startConfigWatch();
+        
+        LOG_INFO_JSON("Hot reload functionality initialized", {
+            {"config_path", configPath},
+            {"status", "monitoring_started"},
+            {"component", "Main"}
+        });
+
         // 创建事件循环和网络组件
         EventLoop loop;
-        InetAddress listenAddr(Config::instance().getPort());
+        InetAddress listenAddr(config.getPort());
         TcpServer server(&loop, listenAddr, "EnhancedHttpServer");
 
         // 创建HTTP路由器并配置路由
@@ -257,23 +278,31 @@ int main(int argc, char *argv[])
                                        std::placeholders::_1, std::placeholders::_2));
 
         // 配置线程池并启动服务器
-        server.setThreadNum(Config::instance().getThreadNum());
+        server.setThreadNum(config.getThreadNum());
         
         LOG_INFO_JSON("Server configuration completed", {
-            {"port", Config::instance().getPort()},
-            {"thread_count", Config::instance().getThreadNum()},
+            {"port", config.getPort()},
+            {"thread_count", config.getThreadNum()},
             {"component", "TcpServer"}
         });
         
         server.start();
         
         LOG_INFO_JSON("HTTP server started successfully", {
-            {"port", Config::instance().getPort()},
+            {"port", config.getPort()},
             {"status", "ready_to_accept_connections"},
+            {"hot_reload_enabled", true},
             {"component", "TcpServer"}
         });
         
         loop.loop();
+        
+        // 程序退出时停止配置监控
+        LOG_INFO_JSON("Shutting down server...", {
+            {"component", "Main"}
+        });
+        appService->stopConfigWatch();
+        
     } catch (const std::exception& e) {
         base::StructuredLogger::logError("Server startup failed", "Main", {
             {"error_type", "startup_failure"},
