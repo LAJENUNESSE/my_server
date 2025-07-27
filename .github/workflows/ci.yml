@@ -206,33 +206,6 @@ jobs:
         sarif_file: 'trivy-results.sarif'
 
   # ==============================================================================
-  # Job 4: 部署到演示环境 (可选)
-  # ==============================================================================
-  deploy-demo:
-    name: 🚀 Deploy to Demo
-    runs-on: ubuntu-latest
-    needs: [test, docker]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    environment:
-      name: demo
-      url: https://demo.my-server.com
-    
-    steps:
-    - name: 📥 Checkout Code
-      uses: actions/checkout@v4
-    
-    - name: 🚀 Deploy Notification
-      run: |
-        echo "🎉 Ready to deploy ${{ env.DOCKER_IMAGE_NAME }}:latest"
-        echo "📊 Build SHA: ${{ github.sha }}"
-        echo "👤 Triggered by: ${{ github.actor }}"
-    
-    # 这里可以添加实际的部署步骤，例如：
-    # - 部署到Kubernetes集群
-    # - 更新Docker Compose配置
-    # - 发送通知到团队
-
-  # ==============================================================================
   # Job 5: 发布到生产环境 (仅限标签)
   # ==============================================================================
   release:
@@ -280,6 +253,6 @@ jobs:
           release-artifacts/*
         body_path: release_notes.md
         generate_release_notes: true
-        make_latest: true
+        make_latest: 'true'
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
