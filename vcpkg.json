@@ -9,7 +9,8 @@
     "gtest",
     "openssl",
     "libpqxx",
-    "redis-plus-plus"
+    "redis-plus-plus",
+    "zlib"
   ],
   "builtin-baseline": "c0f2272fa7934cf52d33b098f24a7757b14ff15e"
 }

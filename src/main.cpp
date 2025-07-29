@@ -163,6 +163,42 @@ adaptSecurityHandler(std::function<void(const HttpRequest&, HttpResponse&)> secu
 }
 
 /**
+ * @brief 组合中间件：压缩 + 指标监控
+ * @param compressionMiddleware 压缩中间件
+ * @param metricsMiddleware 指标中间件
+ * @param handler 原始处理函数
+ * @return 组合后的处理函数
+ */
+std::function<void(const HttpRequest&, HttpResponse*)>
+wrapWithCompressionAndMetrics(
+    std::shared_ptr<net::HttpCompressionMiddleware> compressionMiddleware,
+    std::shared_ptr<base::HttpMetricsMiddleware> metricsMiddleware,
+    std::function<void(const HttpRequest&, HttpResponse*)> handler
+) {
+    // 先应用压缩中间件，再应用指标中间件
+    auto compressedHandler = compressionMiddleware->wrapHandler(handler);
+    return metricsMiddleware->wrapHandler(compressedHandler);
+}
+
+/**
+ * @brief 组合安全中间件：安全 + 压缩 + 指标监控
+ * @param compressionMiddleware 压缩中间件
+ * @param metricsMiddleware 指标中间件
+ * @param securityHandler 安全处理函数
+ * @return 组合后的处理函数
+ */
+std::function<void(const HttpRequest&, HttpResponse*)>
+wrapSecurityWithCompressionAndMetrics(
+    std::shared_ptr<net::HttpCompressionMiddleware> compressionMiddleware,
+    std::shared_ptr<base::HttpMetricsMiddleware> metricsMiddleware,
+    std::function<void(const HttpRequest&, HttpResponse&)> securityHandler
+) {
+    // 先转换安全处理函数格式，再应用压缩和指标中间件
+    auto adaptedHandler = adaptSecurityHandler(securityHandler);
+    return wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware, adaptedHandler);
+}
+
+/**
  * @brief 创建带有指标记录功能的连接回调
  * @param metricsService 指标服务
  * @return 连接回调函数
@@ -204,6 +240,7 @@ void setupRoutes(HttpRouter& router,
                 std::shared_ptr<base::ApplicationService> appService,
                 std::shared_ptr<base::ServiceContainer> serviceContainer) {
     auto metricsMiddleware = appService->getMetricsMiddleware();
+    auto compressionMiddleware = appService->getCompressionMiddleware();
     auto healthCheckService = serviceContainer->getService<base::HealthCheckService>();
     auto securityMiddleware = serviceContainer->getService<base::SecurityMiddleware>();
     
@@ -218,21 +255,24 @@ void setupRoutes(HttpRouter& router,
             healthCheckService->handleReadinessCheck(req, resp);
         });
     
-    // 业务端点 - 使用指标中间件包装
+    // 业务端点 - 使用压缩+指标中间件组合 (Phase 6新增压缩功能)
     router.addRoute(HttpRequest::kGet, "/", 
-        metricsMiddleware->wrapHandler([appService](const HttpRequest& req, HttpResponse* resp) {
-            appService->handleHomepage(req, resp);
-        }));
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            [appService](const HttpRequest& req, HttpResponse* resp) {
+                appService->handleHomepage(req, resp);
+            }));
     
     router.addRoute(HttpRequest::kGet, "/hello", 
-        metricsMiddleware->wrapHandler([appService](const HttpRequest& req, HttpResponse* resp) {
-            appService->handleHello(req, resp);
-        }));
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            [appService](const HttpRequest& req, HttpResponse* resp) {
+                appService->handleHello(req, resp);
+            }));
     
     router.addRoute(HttpRequest::kPost, "/api/login", 
-        metricsMiddleware->wrapHandler([appService](const HttpRequest& req, HttpResponse* resp) {
-            appService->handleLogin(req, resp);
-        }));
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            [appService](const HttpRequest& req, HttpResponse* resp) {
+                appService->handleLogin(req, resp);
+            }));
     
     // 指标端点 - 不需要包装，因为它就是输出指标的
     router.addRoute(HttpRequest::kGet, "/metrics", 
@@ -246,29 +286,35 @@ void setupRoutes(HttpRouter& router,
     
     // JWT登录端点 (POST /api/auth/login)
     router.addRoute(HttpRequest::kPost, "/api/auth/login", 
-        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createLoginHandler())));
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware, 
+            securityMiddleware->createLoginHandler()));
     
     // JWT登出端点 (POST /api/auth/logout)  
     router.addRoute(HttpRequest::kPost, "/api/auth/logout",
-        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createLogoutHandler())));
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createLogoutHandler()));
     
     // JWT刷新端点 (POST /api/auth/refresh)
     router.addRoute(HttpRequest::kPost, "/api/auth/refresh",
-        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createRefreshHandler())));
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createRefreshHandler()));
     
     // API密钥管理端点 (需要管理员权限)
     router.addRoute(HttpRequest::kPost, "/api/auth/api-keys",
-        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createApiKeyGenerateHandler())));
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createApiKeyGenerateHandler()));
     
     router.addRoute(HttpRequest::kGet, "/api/auth/api-keys", 
-        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createApiKeyListHandler())));
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createApiKeyListHandler()));
     
     router.addRoute(HttpRequest::kDelete, "/api/auth/api-keys",
-        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createApiKeyRevokeHandler())));
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createApiKeyRevokeHandler()));
     
     // 受保护的示例端点 (需要用户权限)
     router.addRoute(HttpRequest::kGet, "/api/protected/profile",
-        metricsMiddleware->wrapHandler(
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
             adaptSecurityHandler(
                 securityMiddleware->wrapHandlerWithRole(
                     [](const HttpRequest& req, HttpResponse& resp) {
@@ -289,7 +335,7 @@ void setupRoutes(HttpRouter& router,
     
     // 管理员专用端点 (需要管理员权限)
     router.addRoute(HttpRequest::kGet, "/api/admin/stats",
-        metricsMiddleware->wrapHandler(
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
             adaptSecurityHandler(
                 securityMiddleware->wrapHandlerWithRole(
                     [](const HttpRequest& req, HttpResponse& resp) {

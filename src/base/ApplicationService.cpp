@@ -60,7 +60,13 @@ void ApplicationService::initializeServices() {
         // 创建指标中间件
         metricsMiddleware_ = std::make_shared<HttpMetricsMiddleware>(metricsService_);
         
-        LOG_DEBUG_JSON("ApplicationService initialized with required services");
+        // 创建压缩中间件 (Phase 6新增)
+        compressionMiddleware_ = std::make_shared<net::HttpCompressionMiddleware>(
+            6,      // 压缩级别 (1-9, 6为平衡性能和压缩比的推荐值)
+            1024    // 最小压缩阈值 (小于1KB的响应不压缩)
+        );
+        
+        LOG_DEBUG_JSON("ApplicationService initialized with required services and Phase 6 compression");
     } catch (const std::exception& e) {
         base::StructuredLogger::logError("Failed to initialize ApplicationService", "ApplicationService", {
             {"error_type", "service_initialization_failed"},

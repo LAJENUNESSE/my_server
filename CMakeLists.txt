@@ -16,6 +16,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED)
 find_package(libpqxx CONFIG REQUIRED)
 find_package(redis++ CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)
 
 # --- 主程序部分 ---
 add_executable(my_server_app
@@ -51,6 +52,7 @@ add_executable(my_server_app
     src/net/HttpContext.cpp   # <-- 【新增】
     src/net/HttpResponse.cpp
     src/net/HttpRouter.cpp
+    src/net/HttpCompressionMiddleware.cpp  # <-- 【Phase 6 压缩新增】
 )
 
 target_include_directories(my_server_app PRIVATE 
@@ -64,6 +66,7 @@ target_link_libraries(my_server_app PRIVATE
     OpenSSL::Crypto
     libpqxx::pqxx
     redis++::redis++_static
+    ZLIB::ZLIB
 )
 
 # 自动复制配置文件到构建目录
@@ -98,6 +101,7 @@ add_executable(my_server_tests
     src/base/SecurityMiddleware.cpp          # <-- 【Phase 5 安全新增】
     src/net/HttpRequest.cpp                  # <-- 【新增】
     src/net/HttpResponse.cpp                 # <-- 【新增】
+    src/net/HttpCompressionMiddleware.cpp    # <-- 【Phase 6 HTTP压缩新增】
 )
 
 target_include_directories(my_server_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -111,6 +115,7 @@ target_link_libraries(my_server_tests PRIVATE
     OpenSSL::Crypto
     libpqxx::pqxx
     redis++::redis++_static
+    ZLIB::ZLIB
 )
 
 include(GoogleTest)

@@ -33,6 +33,10 @@ public:
     bool closeConnection() const { return closeConnection_; }
     void setContentType(const std::string &contentType) { addHeader("Content-Type", contentType); }
     void addHeader(const std::string &key, const std::string &value) { headers_[key] = value; }
+    std::string getHeader(const std::string &key) const {
+        auto it = headers_.find(key);
+        return it != headers_.end() ? it->second : "";
+    }
     void setBody(const std::string &body) { body_ = body; }
 
     // 将 HttpResponse 对象的内容序列化到缓冲区

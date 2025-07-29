@@ -8,6 +8,7 @@
 #include "HotReloadableConfig.h"
 #include "../net/HttpRequest.h"
 #include "../net/HttpResponse.h"
+#include "../net/HttpCompressionMiddleware.h"
 #include <memory>
 
 namespace base {
@@ -82,11 +83,20 @@ public:
         return metricsMiddleware_;
     }
 
+    /**
+     * @brief 获取压缩中间件
+     * @return 压缩中间件的共享指针
+     */
+    std::shared_ptr<net::HttpCompressionMiddleware> getCompressionMiddleware() const {
+        return compressionMiddleware_;
+    }
+
 private:
     std::shared_ptr<ServiceContainer> container_;
     std::shared_ptr<IUserAuthService> userAuthService_;
     std::shared_ptr<MetricsService> metricsService_;
     std::shared_ptr<HttpMetricsMiddleware> metricsMiddleware_;
+    std::shared_ptr<net::HttpCompressionMiddleware> compressionMiddleware_;
     
     // 热重载相关组件
     std::unique_ptr<HotReloadableConfig> hotConfig_;
