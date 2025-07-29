@@ -194,8 +194,19 @@ void ConfigWatchService::handleFileChange() {
 
 bool ConfigWatchService::reloadConfig() {
     try {
-        // 重新加载配置到单例实例
-        ::Config::instance().load(configPath_);
+        // 使用安全的重载方法，失败时不会退出程序
+        bool reloadSuccess = ::Config::instance().safeReload(configPath_);
+        
+        if (!reloadSuccess) {
+            nlohmann::json errorFields = {
+                {"component", "ConfigWatchService"},
+                {"error_type", "safe_reload_failed"},
+                {"config_path", configPath_}
+            };
+            StructuredLogger::logWithFields(spdlog::level::err,
+                "Configuration reload failed, keeping old configuration", errorFields);
+            return false;
+        }
         
         // 获取重新加载后的配置引用
         const ::Config& newConfig = ::Config::instance();
@@ -212,8 +223,17 @@ bool ConfigWatchService::reloadConfig() {
                 };
                 StructuredLogger::logWithFields(spdlog::level::err,
                     "Config change callback failed", errorFields);
+                // 注意: 即使某个回调失败，我们仍然继续处理其他回调
             }
         }
+        
+        nlohmann::json successFields = {
+            {"component", "ConfigWatchService"},
+            {"config_path", configPath_},
+            {"callbacks_count", callbacks_.size()}
+        };
+        StructuredLogger::logWithFields(spdlog::level::info,
+            "Configuration reloaded and callbacks executed successfully", successFields);
         
         return true;
     } catch (const std::exception& e) {

@@ -1,9 +1,9 @@
 {
     "port": 9999,
-    "thread_num": 4,
+    "thread_num": 8,
     "rate_limit": {
-        "capacity": 20.0,
-        "rate": 2.0
+        "capacity": 10.0,
+        "rate": 1.0
     },
     "database": {
         "host": "localhost",

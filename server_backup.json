@@ -1,0 +1,25 @@
+{
+    "port": 9999,
+    "thread_num": 4,
+    "rate_limit": {
+        "capacity": 20.0,
+        "rate": 2.0
+    },
+    "database": {
+        "host": "localhost",
+        "port": 5432,
+        "name": "my_server_db",
+        "user": "postgres",
+        "password": "postgres",
+        "pool_size": 10,
+        "connection_timeout": 30
+    },
+    "redis": {
+        "host": "localhost",
+        "port": 6379,
+        "password": "",
+        "database": 0,
+        "pool_size": 8,
+        "connection_timeout": 10
+    }
+}

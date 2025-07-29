@@ -76,6 +76,7 @@ add_executable(my_server_tests
     tests/service_container_test.cpp         # <-- 【新增】
     tests/metrics_test.cpp                   # <-- 【新增】
     tests/structured_logging_test.cpp        # <-- 【新增】
+    tests/config_error_handling_test.cpp     # <-- 【配置错误处理测试】
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】
@@ -86,6 +87,9 @@ add_executable(my_server_tests
     src/base/DatabaseService.cpp             # <-- 【Phase 4 新增】
     src/base/CacheService.cpp                # <-- 【Phase 4 新增】
     src/base/HealthCheckService.cpp          # <-- 【新增】
+    src/base/ServiceContainer.cpp            # <-- 【热重载新增】
+    src/base/ConfigWatchService.cpp          # <-- 【热重载新增】
+    src/base/HotReloadableConfig.cpp         # <-- 【热重载新增】
     src/net/HttpRequest.cpp                  # <-- 【新增】
     src/net/HttpResponse.cpp                 # <-- 【新增】
 )
