@@ -33,6 +33,9 @@ add_executable(my_server_app
     src/base/ServiceContainer.cpp          # <-- 【热重载新增】
     src/base/ConfigWatchService.cpp        # <-- 【热重载新增】
     src/base/HotReloadableConfig.cpp       # <-- 【热重载新增】
+    src/base/JwtUtils.cpp                  # <-- 【Phase 5 安全新增】
+    src/base/SecurityService.cpp           # <-- 【Phase 5 安全新增】
+    src/base/SecurityMiddleware.cpp        # <-- 【Phase 5 安全新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -90,6 +93,9 @@ add_executable(my_server_tests
     src/base/ServiceContainer.cpp            # <-- 【热重载新增】
     src/base/ConfigWatchService.cpp          # <-- 【热重载新增】
     src/base/HotReloadableConfig.cpp         # <-- 【热重载新增】
+    src/base/JwtUtils.cpp                    # <-- 【Phase 5 安全新增】
+    src/base/SecurityService.cpp             # <-- 【Phase 5 安全新增】
+    src/base/SecurityMiddleware.cpp          # <-- 【Phase 5 安全新增】
     src/net/HttpRequest.cpp                  # <-- 【新增】
     src/net/HttpResponse.cpp                 # <-- 【新增】
 )

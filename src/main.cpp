@@ -13,6 +13,8 @@
 #include "base/HealthCheckService.h"
 #include "base/DatabaseService.h"
 #include "base/CacheService.h"
+#include "base/SecurityService.h"
+#include "base/SecurityMiddleware.h"
 #include "base/StructuredLogger.h"
 #include "base/TraceContext.h"
 #include "spdlog/spdlog.h"
@@ -107,6 +109,22 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     }
     container->registerSingleton<base::IUserAuthService>(userAuthService);
     
+    // 注册安全服务（Phase 5新增）
+    std::string jwtSecret = "my-super-secret-jwt-key-for-development"; // 在生产环境中应该从配置文件或环境变量读取
+    auto securityService = std::make_shared<base::SecurityService>(jwtSecret);
+    container->registerSingleton<base::SecurityService>(securityService);
+    
+    // 注册安全中间件（Phase 5新增）
+    auto securityMiddleware = std::make_shared<base::SecurityMiddleware>(securityService);
+    container->registerSingleton<base::SecurityMiddleware>(securityMiddleware);
+    
+    LOG_INFO_JSON("Security services initialized", {
+        {"jwt_enabled", true},
+        {"api_key_management", true},
+        {"rbac_enabled", true},
+        {"component", "ServiceContainer"}
+    });
+
     // 注册健康检查服务
     auto healthCheckService = std::make_shared<base::HealthCheckService>(container);
     container->registerSingleton<base::HealthCheckService>(healthCheckService);
@@ -115,12 +133,14 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     auto appService = std::make_shared<base::ApplicationService>(container);
     container->registerSingleton<base::ApplicationService>(appService);
     
-    LOG_INFO_JSON("Service container initialized with Phase 4 enhancements", {
-        {"services_registered", 5},
-        {"services", {"MetricsService", "DatabaseService", "CacheService", "UserAuthService", "HealthCheckService", "ApplicationService"}},
+    LOG_INFO_JSON("Service container initialized with Phase 5 security enhancements", {
+        {"services_registered", 7},
+        {"services", {"MetricsService", "DatabaseService", "CacheService", "UserAuthService", "SecurityService", "SecurityMiddleware", "HealthCheckService", "ApplicationService"}},
         {"database_enabled", databaseService != nullptr},
         {"cache_type", databaseService ? "redis_or_memory" : "memory"},
         {"auth_type", databaseService ? "enhanced" : "simple"},
+        {"security_enabled", true},
+        {"jwt_authentication", true},
         {"component", "ServiceContainer"}
     });
     return container;
@@ -129,6 +149,18 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
 // =================================================================
 // Network Callbacks
 // =================================================================
+
+/**
+ * @brief 适配器函数：将SecurityMiddleware的HttpHandler转换为HttpMetricsMiddleware兼容的格式
+ * @param securityHandler SecurityMiddleware的处理函数
+ * @return 转换后的处理函数
+ */
+std::function<void(const HttpRequest&, HttpResponse*)> 
+adaptSecurityHandler(std::function<void(const HttpRequest&, HttpResponse&)> securityHandler) {
+    return [securityHandler](const HttpRequest& req, HttpResponse* resp) {
+        securityHandler(req, *resp);
+    };
+}
 
 /**
  * @brief 创建带有指标记录功能的连接回调
@@ -173,6 +205,7 @@ void setupRoutes(HttpRouter& router,
                 std::shared_ptr<base::ServiceContainer> serviceContainer) {
     auto metricsMiddleware = appService->getMetricsMiddleware();
     auto healthCheckService = serviceContainer->getService<base::HealthCheckService>();
+    auto securityMiddleware = serviceContainer->getService<base::SecurityMiddleware>();
     
     // 健康检查端点 - 不需要指标包装，因为这些是基础设施端点
     router.addRoute(HttpRequest::kGet, "/health", 
@@ -207,11 +240,90 @@ void setupRoutes(HttpRouter& router,
             appService->handleMetrics(req, resp);
         });
     
+    // =================================================================
+    // Phase 5: Security API Endpoints (JWT Authentication)
+    // =================================================================
+    
+    // JWT登录端点 (POST /api/auth/login)
+    router.addRoute(HttpRequest::kPost, "/api/auth/login", 
+        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createLoginHandler())));
+    
+    // JWT登出端点 (POST /api/auth/logout)  
+    router.addRoute(HttpRequest::kPost, "/api/auth/logout",
+        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createLogoutHandler())));
+    
+    // JWT刷新端点 (POST /api/auth/refresh)
+    router.addRoute(HttpRequest::kPost, "/api/auth/refresh",
+        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createRefreshHandler())));
+    
+    // API密钥管理端点 (需要管理员权限)
+    router.addRoute(HttpRequest::kPost, "/api/auth/api-keys",
+        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createApiKeyGenerateHandler())));
+    
+    router.addRoute(HttpRequest::kGet, "/api/auth/api-keys", 
+        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createApiKeyListHandler())));
+    
+    router.addRoute(HttpRequest::kDelete, "/api/auth/api-keys",
+        metricsMiddleware->wrapHandler(adaptSecurityHandler(securityMiddleware->createApiKeyRevokeHandler())));
+    
+    // 受保护的示例端点 (需要用户权限)
+    router.addRoute(HttpRequest::kGet, "/api/protected/profile",
+        metricsMiddleware->wrapHandler(
+            adaptSecurityHandler(
+                securityMiddleware->wrapHandlerWithRole(
+                    [](const HttpRequest& req, HttpResponse& resp) {
+                        nlohmann::json response = {
+                            {"status", "success"},
+                            {"message", "这是一个受保护的端点"},
+                            {"user_info", "从JWT令牌中提取的用户信息"},
+                            {"timestamp", std::time(nullptr)}
+                        };
+                        resp.setStatusCode(HttpResponse::k200Ok);
+                        resp.addHeader("Content-Type", "application/json");
+                        resp.setBody(response.dump());
+                    },
+                    base::UserRole::User
+                )
+            )
+        ));
+    
+    // 管理员专用端点 (需要管理员权限)
+    router.addRoute(HttpRequest::kGet, "/api/admin/stats",
+        metricsMiddleware->wrapHandler(
+            adaptSecurityHandler(
+                securityMiddleware->wrapHandlerWithRole(
+                    [](const HttpRequest& req, HttpResponse& resp) {
+                        nlohmann::json response = {
+                            {"status", "success"},
+                            {"message", "管理员统计信息"},
+                            {"stats", {
+                                {"total_users", 100},
+                                {"active_sessions", 25},
+                                {"api_calls_today", 5000}
+                            }},
+                            {"timestamp", std::time(nullptr)}
+                        };
+                        resp.setStatusCode(HttpResponse::k200Ok);
+                        resp.addHeader("Content-Type", "application/json");
+                        resp.setBody(response.dump());
+                    },
+                    base::UserRole::Admin
+                )
+            )
+        ));
+
     LOG_INFO_JSON("HTTP routes configured successfully", {
-        {"routes_count", 6},
+        {"routes_count", 14},
         {"health_endpoints", {"/health", "/ready"}},
         {"business_endpoints", {"/", "/hello", "/api/login"}},
         {"monitoring_endpoints", {"/metrics"}},
+        {"security_endpoints", {
+            "/api/auth/login", "/api/auth/logout", "/api/auth/refresh",
+            "/api/auth/api-keys", "/api/protected/profile", "/api/admin/stats"
+        }},
+        {"jwt_authentication_enabled", true},
+        {"api_key_management_enabled", true},
+        {"rbac_protection_enabled", true},
         {"metrics_middleware_enabled", true},
         {"component", "Router"}
     });
