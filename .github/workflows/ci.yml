@@ -57,7 +57,6 @@ jobs:
         set -e
         git clone https://github.com/microsoft/vcpkg.git
         cd vcpkg
-        git checkout a1de1a50b1b36e8f49514f7d4575f62f1d244a1e
         ./bootstrap-vcpkg.sh
         cd ..
     
