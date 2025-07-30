@@ -60,13 +60,14 @@ EnhancedHttpTracingMiddleware::HttpHandler EnhancedHttpTracingMiddleware::wrapHa
         auto [traceId, spanId] = tracingManager_->getCurrentTraceIds();
         if (!traceId.empty()) {
             // 使用StructuredLogger记录请求开始
-            base::StructuredLogger::logInfo("HTTP request started", "structured", {
+            base::StructuredLogger::logWithFields(spdlog::level::info, "HTTP request started", {
                 {"http_method", getMethodString(request.method())},
                 {"http_path", request.path()},
                 {"user_agent", request.getHeader("User-Agent")},
                 {"content_type", request.getHeader("Content-Type")},
-                {"type", "http_request_start"}
-            }, traceId);
+                {"type", "http_request_start"},
+                {"trace_id", traceId}
+            });
         }
 
         try {
@@ -101,12 +102,13 @@ EnhancedHttpTracingMiddleware::HttpHandler EnhancedHttpTracingMiddleware::wrapHa
             scopedSpan.setAttribute("error", true);
             
             if (!traceId.empty()) {
-                base::StructuredLogger::logError("HTTP request failed", "structured", {
+                base::StructuredLogger::logError("HTTP request failed", "EnhancedHttpTracingMiddleware", {
                     {"http_method", getMethodString(request.method())},
                     {"http_path", request.path()},
                     {"error", e.what()},
-                    {"type", "http_request_error"}
-                }, traceId);
+                    {"type", "http_request_error"},
+                    {"trace_id", traceId}
+                });
             }
             
             // 重新抛出异常
@@ -121,7 +123,7 @@ EnhancedHttpTracingMiddleware::HttpHandler EnhancedHttpTracingMiddleware::wrapHa
 
         // 10. 记录到MetricsService（如果可用）
         if (metricsService_) {
-            metricsService_->recordConnection("new_connection");
+            metricsService_->recordConnection();
             metricsService_->recordHttpRequest(
                 getMethodString(request.method()), 
                 request.path(), 
@@ -132,14 +134,15 @@ EnhancedHttpTracingMiddleware::HttpHandler EnhancedHttpTracingMiddleware::wrapHa
 
         // 11. 结构化日志记录请求完成
         if (!traceId.empty()) {
-            base::StructuredLogger::logInfo("HTTP request completed", "structured", {
+            base::StructuredLogger::logWithFields(spdlog::level::info, "HTTP request completed", {
                 {"http_method", getMethodString(request.method())},
                 {"http_path", request.path()},
                 {"http_status", std::to_string(response->statusCode())},
                 {"duration_ms", std::to_string(duration.count())},
                 {"response_size", std::to_string(response->body().size())},
-                {"type", "http_request_end"}
-            }, traceId);
+                {"type", "http_request_end"},
+                {"trace_id", traceId}
+            });
         }
 
         // 12. 将追踪信息注入响应头（用于下游服务）
@@ -167,7 +170,7 @@ void EnhancedHttpTracingMiddleware::handleMetricsRequest(const HttpRequest& req,
     trace::ScopedSpan scopedSpan(span);
 
     try {
-        std::string metrics = metricsService_->exportPrometheusMetrics();
+        std::string metrics = metricsService_->getPrometheusMetrics();
         
         resp->setStatusCode(HttpResponse::k200Ok);
         resp->setBody(metrics);
@@ -179,7 +182,7 @@ void EnhancedHttpTracingMiddleware::handleMetricsRequest(const HttpRequest& req,
     } catch (const std::exception& e) {
         scopedSpan.recordException(e);
         
-        resp->setStatusCode(HttpResponse::k500InternalServerError);
+        resp->setStatusCode(HttpResponse::k500InternalError);
         resp->setBody("{\"error\":\"Failed to export metrics\"}");
         resp->addHeader("Content-Type", "application/json");
     }
@@ -282,13 +285,11 @@ void EnhancedHttpTracingMiddleware::injectTracingHeaders(
 
 std::string EnhancedHttpTracingMiddleware::getMethodString(HttpRequest::Method method) const {
     switch (method) {
-        case HttpRequest::Method::Get: return "GET";
-        case HttpRequest::Method::Post: return "POST";
-        case HttpRequest::Method::Put: return "PUT";
-        case HttpRequest::Method::Delete: return "DELETE";
-        case HttpRequest::Method::Patch: return "PATCH";
-        case HttpRequest::Method::Head: return "HEAD";
-        case HttpRequest::Method::Options: return "OPTIONS";
+        case HttpRequest::kGet: return "GET";
+        case HttpRequest::kPost: return "POST";
+        case HttpRequest::kPut: return "PUT";
+        case HttpRequest::kDelete: return "DELETE";
+        case HttpRequest::kHead: return "HEAD";
         default: return "UNKNOWN";
     }
 }

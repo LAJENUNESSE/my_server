@@ -4,6 +4,7 @@
 #include "../src/base/MetricsService.h"
 #include "../src/net/HttpRequest.h"
 #include "../src/net/HttpResponse.h"
+#include <cstring>
 
 class OpenTelemetryIntegrationTest : public ::testing::Test {
 protected:
@@ -75,17 +76,21 @@ TEST_F(OpenTelemetryIntegrationTest, HttpTracingMiddleware) {
     
     // 创建模拟HTTP请求
     HttpRequest request;
-    request.setMethod(HttpRequest::Method::Get);
-    request.setPath("/test");
-    request.addHeader("User-Agent", "test-client");
+    const char* method = "GET";
+    request.setMethod(method, method + 3);
+    const char* path = "/test";
+    request.setPath(path, path + 5);
+    const char* header = "User-Agent: test-client";
+    const char* colon = strchr(header, ':');
+    request.addHeader(header, colon, header + strlen(header));
     
-    HttpResponse response;
+    HttpResponse response(false);
     
     // 创建测试处理器
     bool handlerCalled = false;
     auto handler = [&handlerCalled](const HttpRequest& req, HttpResponse* resp) {
         handlerCalled = true;
-        resp->setStatusCode(200);
+        resp->setStatusCode(HttpResponse::k200Ok);
         resp->setBody("{\"message\":\"test\"}");
         resp->addHeader("Content-Type", "application/json");
     };

@@ -1,6 +1,8 @@
 #include "OpenTelemetryManager.h"
 #include <opentelemetry/exporters/ostream/span_exporter_factory.h>
 #include <opentelemetry/sdk/trace/tracer_provider_factory.h>
+#include <opentelemetry/trace/propagation/http_trace_context.h>
+#include <opentelemetry/context/propagation/text_map_propagator.h>
 #include <spdlog/spdlog.h>
 #include <iostream>
 
@@ -375,6 +377,62 @@ void ScopedSpan::recordException(const std::exception& exception) {
         
         span_->AddEvent("exception", attributes);
     }
+}
+
+opentelemetry::context::Context OpenTelemetryManager::extractTraceContext(
+    const std::unordered_map<std::string, std::string>& headers) {
+    
+    // 使用HTTP文本映射传播器从headers中提取trace context
+    opentelemetry::trace::propagation::HttpTraceContext propagator;
+    
+    // 创建header reader
+    class HeaderCarrier : public opentelemetry::context::propagation::TextMapCarrier {
+    private:
+        const std::unordered_map<std::string, std::string>& headers_;
+    public:
+        HeaderCarrier(const std::unordered_map<std::string, std::string>& headers) : headers_(headers) {}
+        
+        opentelemetry::nostd::string_view Get(opentelemetry::nostd::string_view key) const noexcept override {
+            auto it = headers_.find(std::string(key));
+            return it != headers_.end() ? opentelemetry::nostd::string_view(it->second) : "";
+        }
+        
+        void Set(opentelemetry::nostd::string_view, opentelemetry::nostd::string_view) noexcept override {
+            // 不支持设置（只读）
+        }
+    };
+    
+    HeaderCarrier carrier(headers);
+    auto current_context = opentelemetry::context::RuntimeContext::GetCurrent();
+    return propagator.Extract(carrier, current_context);
+}
+
+void OpenTelemetryManager::injectTraceContext(
+    const opentelemetry::context::Context& context,
+    std::unordered_map<std::string, std::string>& headers) {
+    
+    // 使用HTTP文本映射传播器将trace context注入到headers中
+    opentelemetry::trace::propagation::HttpTraceContext propagator;
+    
+    // 创建header writer
+    class HeaderCarrier : public opentelemetry::context::propagation::TextMapCarrier {
+    private:
+        std::unordered_map<std::string, std::string>& headers_;
+    public:
+        HeaderCarrier(std::unordered_map<std::string, std::string>& headers) : headers_(headers) {}
+        
+        opentelemetry::nostd::string_view Get(opentelemetry::nostd::string_view key) const noexcept override {
+            auto it = headers_.find(std::string(key));
+            return it != headers_.end() ? opentelemetry::nostd::string_view(it->second) : "";
+        }
+        
+        void Set(opentelemetry::nostd::string_view key, opentelemetry::nostd::string_view value) noexcept override {
+            headers_[std::string(key)] = std::string(value);
+        }
+    };
+    
+    HeaderCarrier carrier(headers);
+    propagator.Inject(carrier, context);
 }
 
 } // namespace trace

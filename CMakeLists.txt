@@ -74,6 +74,9 @@ target_link_libraries(my_server_app PRIVATE
     opentelemetry-cpp::sdk
     opentelemetry-cpp::ext
     opentelemetry-cpp::logs
+    opentelemetry-cpp::ostream_span_exporter
+    opentelemetry-cpp::otlp_http_exporter
+    opentelemetry-cpp::zipkin_trace_exporter
 )
 
 # 自动复制配置文件到构建目录
@@ -130,6 +133,9 @@ target_link_libraries(my_server_tests PRIVATE
     opentelemetry-cpp::sdk
     opentelemetry-cpp::ext
     opentelemetry-cpp::logs
+    opentelemetry-cpp::ostream_span_exporter
+    opentelemetry-cpp::otlp_http_exporter
+    opentelemetry-cpp::zipkin_trace_exporter
 )
 
 include(GoogleTest)
