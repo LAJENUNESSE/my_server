@@ -1,0 +1,72 @@
+[
+    {
+        "avgCpuUsage": 0.0,
+        "avgResponseTimeMs": 33.37566840000008,
+        "avgThroughputMBps": 0.11510597471152771,
+        "durationSeconds": 6.711,
+        "maxMemoryUsageMB": 10.75,
+        "maxResponseTimeMs": 108.019,
+        "p95ResponseTimeMs": 52.177,
+        "p99ResponseTimeMs": 75.698,
+        "qps": 1490.0908955446282,
+        "successRate": 100.0,
+        "testName": "基准性能测试 - HTTP GET /",
+        "totalRequests": 10000
+    },
+    {
+        "avgCpuUsage": 0.0,
+        "avgResponseTimeMs": 28.462287600000202,
+        "avgThroughputMBps": 0.08458676545516304,
+        "durationSeconds": 5.75,
+        "maxMemoryUsageMB": 11.24609375,
+        "maxResponseTimeMs": 89.326,
+        "p95ResponseTimeMs": 40.584,
+        "p99ResponseTimeMs": 60.623,
+        "qps": 1739.1304347826087,
+        "successRate": 100.0,
+        "testName": "基准性能测试 - HTTP GET /hello",
+        "totalRequests": 10000
+    },
+    {
+        "avgCpuUsage": 0.0,
+        "avgResponseTimeMs": 5e-324,
+        "avgThroughputMBps": 0.0,
+        "durationSeconds": 2.7,
+        "maxMemoryUsageMB": 16.2265625,
+        "maxResponseTimeMs": 2.118701401e-314,
+        "p95ResponseTimeMs": 0.0,
+        "p99ResponseTimeMs": 6.17988795272657e-310,
+        "qps": 0.0,
+        "successRate": 0.0,
+        "testName": "基准性能测试 - HTTP POST /hello",
+        "totalRequests": 10000
+    },
+    {
+        "avgCpuUsage": 0.0,
+        "avgResponseTimeMs": 21.698900199999947,
+        "avgThroughputMBps": 0.2146743004188694,
+        "durationSeconds": 4.398,
+        "maxMemoryUsageMB": 16.2265625,
+        "maxResponseTimeMs": 1052.763,
+        "p95ResponseTimeMs": 26.989,
+        "p99ResponseTimeMs": 44.503,
+        "qps": 2273.760800363802,
+        "successRate": 100.0,
+        "testName": "基准性能测试 - HTTP GET /health",
+        "totalRequests": 10000
+    },
+    {
+        "avgCpuUsage": 0.0,
+        "avgResponseTimeMs": 15.605198599999989,
+        "avgThroughputMBps": 0.0760672351215495,
+        "durationSeconds": 3.197,
+        "maxMemoryUsageMB": 16.2265625,
+        "maxResponseTimeMs": 79.295,
+        "p95ResponseTimeMs": 26.113,
+        "p99ResponseTimeMs": 42.193,
+        "qps": 1563.9662183296841,
+        "successRate": 100.0,
+        "testName": "基准性能测试 - 长连接保持",
+        "totalRequests": 5000
+    }
+]

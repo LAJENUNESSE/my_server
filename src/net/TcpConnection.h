@@ -91,6 +91,7 @@ private:
     void handleClose();
     void handleError();
     void handleHandshake(); // 【关键修复】在此声明
+    void readDataAndHandle(const std::function<void()> &dataHandler);
 
     void sendInLoop(const void *message, size_t len);
     void shutdownInLoop();

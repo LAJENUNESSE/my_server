@@ -18,6 +18,7 @@ find_package(libpqxx CONFIG REQUIRED)
 find_package(redis++ CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
 find_package(opentelemetry-cpp CONFIG REQUIRED)
+find_package(CURL REQUIRED)
 
 # --- 主程序部分 ---
 add_executable(my_server_app
@@ -157,3 +158,33 @@ target_link_libraries(my_server_tests PRIVATE
 
 include(GoogleTest)
 gtest_discover_tests(my_server_tests)
+
+# --- 性能测试部分 ---
+add_executable(baseline_test
+    tests/performance/baseline_test.cpp
+    tests/performance/PerformanceBenchmark.cpp
+)
+
+target_include_directories(baseline_test PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/performance
+)
+
+target_link_libraries(baseline_test PRIVATE 
+    spdlog::spdlog
+    nlohmann_json::nlohmann_json
+    CURL::libcurl
+)
+
+# 简单HTTP测试
+add_executable(simple_http_test
+    tests/simple_http_test.cpp
+)
+
+target_include_directories(simple_http_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+target_link_libraries(simple_http_test PRIVATE 
+    spdlog::spdlog
+    nlohmann_json::nlohmann_json
+    CURL::libcurl
+)
