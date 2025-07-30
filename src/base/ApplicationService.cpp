@@ -57,16 +57,34 @@ void ApplicationService::initializeServices() {
         userAuthService_ = container_->getService<IUserAuthService>();
         metricsService_ = container_->getService<MetricsService>();
         
-        // 创建指标中间件
+        // 初始化OpenTelemetry追踪管理器 (Phase 6.3新增)
+        trace::OpenTelemetryManager::Config tracingConfig;
+        tracingConfig.serviceName = "my_server";
+        tracingConfig.serviceVersion = "3.0.0";
+        tracingConfig.environment = "production";
+        tracingConfig.exporterType = trace::OpenTelemetryManager::ExporterType::Console; // 开发环境使用控制台输出
+        tracingConfig.enableBatching = true;
+        
+        tracingManager_ = std::make_shared<trace::OpenTelemetryManager>(tracingConfig);
+        if (!tracingManager_->initialize()) {
+            LOG_ERROR_JSON("Failed to initialize OpenTelemetry tracing manager");
+            throw std::runtime_error("OpenTelemetry initialization failed");
+        }
+        
+        // 创建增强追踪中间件，替换原有的指标中间件 (Phase 6.3新增)
+        tracingMiddleware_ = std::make_shared<EnhancedHttpTracingMiddleware>(
+            tracingManager_, metricsService_);
+        
+        // 保持指标中间件以便向后兼容
         metricsMiddleware_ = std::make_shared<HttpMetricsMiddleware>(metricsService_);
         
-        // 创建压缩中间件 (Phase 6新增)
+        // 创建压缩中间件 (Phase 6.2)
         compressionMiddleware_ = std::make_shared<net::HttpCompressionMiddleware>(
             6,      // 压缩级别 (1-9, 6为平衡性能和压缩比的推荐值)
             1024    // 最小压缩阈值 (小于1KB的响应不压缩)
         );
         
-        LOG_DEBUG_JSON("ApplicationService initialized with required services and Phase 6 compression");
+        LOG_DEBUG_JSON("ApplicationService initialized with OpenTelemetry tracing and Phase 6 enhancements");
     } catch (const std::exception& e) {
         base::StructuredLogger::logError("Failed to initialize ApplicationService", "ApplicationService", {
             {"error_type", "service_initialization_failed"},

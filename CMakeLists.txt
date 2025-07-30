@@ -17,6 +17,7 @@ find_package(OpenSSL REQUIRED)
 find_package(libpqxx CONFIG REQUIRED)
 find_package(redis++ CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
+find_package(opentelemetry-cpp CONFIG REQUIRED)
 
 # --- 主程序部分 ---
 add_executable(my_server_app
@@ -37,6 +38,8 @@ add_executable(my_server_app
     src/base/JwtUtils.cpp                  # <-- 【Phase 5 安全新增】
     src/base/SecurityService.cpp           # <-- 【Phase 5 安全新增】
     src/base/SecurityMiddleware.cpp        # <-- 【Phase 5 安全新增】
+    src/base/OpenTelemetryManager.cpp      # <-- 【Phase 6.3 追踪新增】
+    src/base/EnhancedHttpTracingMiddleware.cpp  # <-- 【Phase 6.3 增强追踪新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -67,6 +70,10 @@ target_link_libraries(my_server_app PRIVATE
     libpqxx::pqxx
     redis++::redis++_static
     ZLIB::ZLIB
+    opentelemetry-cpp::api
+    opentelemetry-cpp::sdk
+    opentelemetry-cpp::ext
+    opentelemetry-cpp::logs
 )
 
 # 自动复制配置文件到构建目录
@@ -83,6 +90,7 @@ add_executable(my_server_tests
     tests/metrics_test.cpp                   # <-- 【新增】
     tests/structured_logging_test.cpp        # <-- 【新增】
     tests/config_error_handling_test.cpp     # <-- 【配置错误处理测试】
+    tests/opentelemetry_integration_test.cpp # <-- 【Phase 6.3 OpenTelemetry测试】
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】
@@ -99,6 +107,8 @@ add_executable(my_server_tests
     src/base/JwtUtils.cpp                    # <-- 【Phase 5 安全新增】
     src/base/SecurityService.cpp             # <-- 【Phase 5 安全新增】
     src/base/SecurityMiddleware.cpp          # <-- 【Phase 5 安全新增】
+    src/base/OpenTelemetryManager.cpp        # <-- 【Phase 6.3 追踪新增】
+    src/base/EnhancedHttpTracingMiddleware.cpp    # <-- 【Phase 6.3 增强追踪新增】
     src/net/HttpRequest.cpp                  # <-- 【新增】
     src/net/HttpResponse.cpp                 # <-- 【新增】
     src/net/HttpCompressionMiddleware.cpp    # <-- 【Phase 6 HTTP压缩新增】
@@ -116,6 +126,10 @@ target_link_libraries(my_server_tests PRIVATE
     libpqxx::pqxx
     redis++::redis++_static
     ZLIB::ZLIB
+    opentelemetry-cpp::api
+    opentelemetry-cpp::sdk
+    opentelemetry-cpp::ext
+    opentelemetry-cpp::logs
 )
 
 include(GoogleTest)

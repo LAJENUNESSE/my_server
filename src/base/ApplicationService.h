@@ -4,6 +4,8 @@
 #include "UserAuthService.h"
 #include "MetricsService.h"
 #include "HttpMetricsMiddleware.h"
+#include "EnhancedHttpTracingMiddleware.h"
+#include "OpenTelemetryManager.h"
 #include "ConfigWatchService.h"
 #include "HotReloadableConfig.h"
 #include "../net/HttpRequest.h"
@@ -76,6 +78,22 @@ public:
     void handleMetrics(const HttpRequest& req, HttpResponse* resp);
 
     /**
+     * @brief 获取增强追踪中间件
+     * @return 增强追踪中间件的共享指针
+     */
+    std::shared_ptr<EnhancedHttpTracingMiddleware> getTracingMiddleware() const {
+        return tracingMiddleware_;
+    }
+
+    /**
+     * @brief 获取OpenTelemetry管理器
+     * @return OpenTelemetry管理器的共享指针
+     */
+    std::shared_ptr<trace::OpenTelemetryManager> getTracingManager() const {
+        return tracingManager_;
+    }
+
+    /**
      * @brief 获取指标中间件
      * @return 指标中间件的共享指针
      */
@@ -96,6 +114,8 @@ private:
     std::shared_ptr<IUserAuthService> userAuthService_;
     std::shared_ptr<MetricsService> metricsService_;
     std::shared_ptr<HttpMetricsMiddleware> metricsMiddleware_;
+    std::shared_ptr<EnhancedHttpTracingMiddleware> tracingMiddleware_;
+    std::shared_ptr<trace::OpenTelemetryManager> tracingManager_;
     std::shared_ptr<net::HttpCompressionMiddleware> compressionMiddleware_;
     
     // 热重载相关组件
