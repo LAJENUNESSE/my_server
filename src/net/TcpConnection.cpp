@@ -5,6 +5,7 @@
 #include "Channel.h"
 #include "base/Config.h"
 #include "HttpResponse.h"
+#include "WebSocketManager.h"
 #include <errno.h>
 #include <unistd.h>
 #include <functional>
@@ -102,26 +103,10 @@ void TcpConnection::handleRead()
         handleHandshake();
         return;
     }
+
     if (state_ == kConnected)
     {
-        int savedErrno = 0;
-        ssize_t n = 0;
-        if (ssl_)
-        {
-            char buf[65536];
-            n = SSL_read(ssl_.get(), buf, sizeof(buf));
-            if (n > 0)
-            {
-                inputBuffer_.append(buf, n);
-            }
-        }
-        else
-        {
-            n = inputBuffer_.readFd(channel_->fd(), &savedErrno);
-        }
-
-        if (n > 0)
-        {
+        readDataAndHandle([this]() {
             if (!context_.parseRequest(&inputBuffer_))
             {
                 send("HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -129,7 +114,6 @@ void TcpConnection::handleRead()
             }
             if (context_.gotAll())
             {
-                // 【修改】当请求解析完毕，调用 httpCallback_
                 HttpResponse response(true); // 默认短连接
                 httpCallback_(context_.request(), &response);
 
@@ -143,27 +127,61 @@ void TcpConnection::handleRead()
                 }
                 context_.reset();
             }
-        }
-        else if (n == 0)
+        });
+    }
+    else if (state_ == kWebSocket)
+    {
+        readDataAndHandle([this]() {
+            if (wsDataCallback_)
+            {
+                wsDataCallback_(shared_from_this(), &inputBuffer_);
+            }
+        });
+    }
+}
+
+// Helper method to reduce code duplication in handleRead
+void TcpConnection::readDataAndHandle(const std::function<void()> &dataHandler)
+{
+    int savedErrno = 0;
+    ssize_t n = 0;
+    if (ssl_)
+    {
+        char buf[65536];
+        n = SSL_read(ssl_.get(), buf, sizeof(buf));
+        if (n > 0)
         {
-            handleClose();
+            inputBuffer_.append(buf, n);
+        }
+    }
+    else
+    {
+        n = inputBuffer_.readFd(channel_->fd(), &savedErrno);
+    }
+
+    if (n > 0)
+    {
+        dataHandler();
+    }
+    else if (n == 0)
+    {
+        handleClose();
+    }
+    else
+    {
+        if (ssl_)
+        {
+            int err = SSL_get_error(ssl_.get(), n);
+            if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE)
+            {
+                handleError();
+            }
         }
         else
         {
-            if (ssl_)
-            {
-                int err = SSL_get_error(ssl_.get(), n);
-                if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE)
-                {
-                    handleError();
-                }
-            }
-            else
-            {
-                errno = savedErrno;
-                spdlog::error("TcpConnection::handleRead error");
-                handleError();
-            }
+            errno = savedErrno;
+            spdlog::error("TcpConnection::handleRead error");
+            handleError();
         }
     }
 }
@@ -342,4 +360,12 @@ void TcpConnection::handleClose()
         connectionCallback_(guardThis);
     if (closeCallback_)
         closeCallback_(guardThis);
+}
+
+void TcpConnection::upgradeToWebSocket(std::shared_ptr<WebSocketConnection> wsConn)
+{
+    spdlog::info("TcpConnection::upgradeToWebSocket name:{}", name_);
+    setState(kWebSocket);
+    wsConnection_ = wsConn;
+    context_.reset(); // 清理HTTP上下文
 }

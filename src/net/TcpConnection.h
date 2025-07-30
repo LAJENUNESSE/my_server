@@ -15,6 +15,7 @@
 
 class EventLoop;
 class HttpResponse;
+class WebSocketConnection;
 
 class TcpConnection : public std::enable_shared_from_this<TcpConnection>
 {
@@ -24,6 +25,7 @@ public:
     using WriteCompleteCallback = std::function<void(const std::shared_ptr<TcpConnection> &)>;
     // using MessageCallback = std::function<void(const std::shared_ptr<TcpConnection> &, const HttpRequest &)>; // 参数是 HttpRequest
     using HttpCallback = std::function<void(const HttpRequest &, HttpResponse *)>;
+    using WebSocketDataCallback = std::function<void(const std::shared_ptr<TcpConnection>&, Buffer*)>;
 
     TcpConnection(EventLoop *loop,
                   const std::string &name,
@@ -38,7 +40,7 @@ public:
     const InetAddress &localAddress() const { return localAddr_; }
     const InetAddress &peerAddress() const { return peerAddr_; }
 
-    bool connected() const { return state_ == kConnected; }
+    bool connected() const { return state_ == kConnected || state_ == kWebSocket; }
 
     void send(const std::string &buf);
     void shutdown();
@@ -48,6 +50,24 @@ public:
     void setHttpCallback(const HttpCallback &cb) { httpCallback_ = cb; }
     void setWriteCompleteCallback(const WriteCompleteCallback &cb) { writeCompleteCallback_ = cb; }
     void setCloseCallback(const CloseCallback &cb) { closeCallback_ = cb; }
+
+    /**
+     * @brief 升级连接为WebSocket
+     * @param wsConnection WebSocket连接对象
+     */
+    void upgradeToWebSocket(std::shared_ptr<WebSocketConnection> wsConnection);
+
+    /**
+     * @brief 设置WebSocket数据回调
+     * @param cb WebSocket数据回调函数
+     */
+    void setWebSocketDataCallback(const WebSocketDataCallback& cb) { wsDataCallback_ = cb; }
+
+    /**
+     * @brief 检查是否为WebSocket连接
+     * @return 是否为WebSocket连接
+     */
+    bool isWebSocket() const { return state_ == kWebSocket; }
 
     void connectEstablished();
     void connectDestroyed();
@@ -61,6 +81,7 @@ private:
         kConnecting,
         kHandshaking,
         kConnected,
+        kWebSocket,      // 新增：WebSocket状态
         kDisconnecting
     };
     void setState(StateE state) { state_ = state; }
@@ -90,6 +111,7 @@ private:
     HttpCallback httpCallback_;
     WriteCompleteCallback writeCompleteCallback_;
     CloseCallback closeCallback_;
+    WebSocketDataCallback wsDataCallback_;  // 新增：WebSocket数据回调
 
     Buffer inputBuffer_;
     Buffer outputBuffer_;
@@ -97,4 +119,7 @@ private:
     HttpContext context_;
     TokenBucket tokenBucket_;
     std::unique_ptr<SSL, decltype(&::SSL_free)> ssl_;
+    
+    // WebSocket相关
+    std::weak_ptr<WebSocketConnection> wsConnection_; // 新增：WebSocket连接对象
 };

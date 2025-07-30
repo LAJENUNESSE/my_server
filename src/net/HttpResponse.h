@@ -13,6 +13,7 @@ public:
     {
         kUnknown, // 0: 未知状态码（用于未识别或未定义的HTTP状态）
 
+        k101SwitchingProtocols = 101, // 协议切换：服务器同意客户端请求切换协议（如WebSocket）
         k200Ok = 200,               // 请求成功：服务器已正确处理请求并返回所需内容
         k301MovedPermanently = 301, // 永久重定向：请求的资源已永久移动到新URL
         k400BadRequest = 400,       // 错误请求：客户端请求语法错误，服务器无法解析
