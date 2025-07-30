@@ -1,7 +1,7 @@
 # ==============================================================================
 # CI/CD Pipeline for Enterprise C++ HTTP Server
 # ==============================================================================
-# 这个工作流实现完整的 构建 -> 测试 -> 打包 -> 部署 自动化管道
+# 这个工作流实现完整的构建 -> 测试 -> 打包 -> 部署 自动化管道
 # 支持多平台构建、自动化测试、Docker镜像构建和发布
 
 name: CI/CD Pipeline
@@ -24,7 +24,6 @@ env:
   
   # 构建配置
   BUILD_TYPE: Release
-  # VCPKG_BINARY_SOURCES: clear;x-gha,readwrite
 
 jobs:
   # ==============================================================================
@@ -57,9 +56,10 @@ jobs:
         set -e
         git clone https://github.com/microsoft/vcpkg.git
         cd vcpkg
+        git checkout main  # 使用主分支代替特定哈希
         ./bootstrap-vcpkg.sh
         cd ..
-    
+
     - name: 🔧 Configure CMake
       run: |
         cmake -B build \
@@ -148,8 +148,8 @@ jobs:
           PROJECT_VERSION=${{ env.PROJECT_VERSION }}
 
 # ==============================================================================
-  # Job 3: 安全扫描和代码质量分析
-  # ==============================================================================
+# Job 3: 安全扫描和代码质量分析
+# ==============================================================================
   security:
     name: 🔒 Security & Quality
     runs-on: ubuntu-latest
@@ -168,15 +168,12 @@ jobs:
       with:
         languages: cpp
         
-    # ==============================================================================
-    # 核心修正：让这里的编译步骤，也使用vcpkg
-    # ==============================================================================
     - name: 📦 Manually Install vcpkg (for Security Scan)
       run: |
         set -e
         git clone https://github.com/microsoft/vcpkg.git
         cd vcpkg
-        git checkout a1de1a50b1b36e8f49514f7d4575f62f1d244a1e
+        git checkout main  # 使用主分支代替特定哈希
         ./bootstrap-vcpkg.sh
     
     - name: 🏗️ Build for Analysis
@@ -185,8 +182,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=Debug \
           -DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake
         cmake --build build --parallel $(nproc)
-    # ==============================================================================
-    
+
     - name: 📊 Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v3
     
