@@ -101,37 +101,40 @@ std::string PerformanceManager::generateOptimizationReport() const {
     return report.str();
 }
 
-void PerformanceManager::calculateOptimalCoreAllocation(int ioThreadCount, int businessThreadCount) {
+void PerformanceManager::calculateOptimalCoreAllocation(int ioThreadCount, int businessThreadCount, double ioCoreRatio /* = 0.5 */) {
     int totalCores = stats_.cpuCoreCount;
-    
-    // 为I/O线程分配前半部分核心
-    int ioCores = std::min(ioThreadCount, totalCores / 2);
+
+    // 允许配置I/O核心比例，默认0.5
+    if (ioCoreRatio < 0.0) ioCoreRatio = 0.0;
+    if (ioCoreRatio > 1.0) ioCoreRatio = 1.0;
+
+    int ioCores = std::min(ioThreadCount, static_cast<int>(totalCores * ioCoreRatio));
     if (ioCores == 0) ioCores = 1;
-    
+
     ioThreadCores_.clear();
     for (int i = 0; i < ioCores; ++i) {
         ioThreadCores_.push_back(i);
     }
-    
-    // 为业务线程分配后半部分核心
+
+    // 为业务线程分配剩余核心
     int businessCoreStart = ioCores;
     int availableBusinessCores = totalCores - businessCoreStart;
     int actualBusinessCores = std::min(businessThreadCount, availableBusinessCores);
-    
+
     businessThreadCores_.clear();
     for (int i = 0; i < actualBusinessCores; ++i) {
         businessThreadCores_.push_back(businessCoreStart + i);
     }
-    
-    spdlog::info("CPU核心分配策略:");
-    
+
+    spdlog::info("CPU核心分配策略 (I/O核心比例: {:.2f}):", ioCoreRatio);
+
     std::string ioThreadsStr;
     for (size_t i = 0; i < ioThreadCores_.size(); ++i) {
         if (i > 0) ioThreadsStr += ", ";
         ioThreadsStr += std::to_string(ioThreadCores_[i]);
     }
     spdlog::info("  I/O线程核心: [{}]", ioThreadsStr);
-    
+
     std::string businessThreadsStr;
     for (size_t i = 0; i < businessThreadCores_.size(); ++i) {
         if (i > 0) businessThreadsStr += ", ";

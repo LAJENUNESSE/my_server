@@ -40,23 +40,23 @@ void HttpResponse::appendToBuffer(Buffer *output) const
 
 void HttpResponse::appendToBufferOptimized(Buffer *output, HttpPerformanceOptimizer* optimizer) const
 {
+    // Null Object Pattern: use a default optimizer if nullptr is passed
+    static NullHttpPerformanceOptimizer nullOptimizer;
     if (!optimizer) {
-        // 回退到普通版本
-        appendToBuffer(output);
-        return;
+        optimizer = &nullOptimizer;
     }
-    
+
     // 使用优化器快速构建响应
     std::string contentType = "text/html";
     auto it = headers_.find("Content-Type");
     if (it != headers_.end()) {
         contentType = it->second;
     }
-    
+
     // 构建优化的响应头
     std::string optimizedHeader = optimizer->getOptimizedResponseHeader(
         statusCode_, contentType, body_.size());
-    
+
     // 添加自定义头部（如果有）
     for (const auto &header : headers_) {
         if (header.first != "Content-Type" && 
@@ -66,13 +66,13 @@ void HttpResponse::appendToBufferOptimized(Buffer *output, HttpPerformanceOptimi
             optimizedHeader += header.first + ": " + header.second + "\r\n";
         }
     }
-    
+
     // 添加空行分隔头部和正文
     optimizedHeader += "\r\n";
-    
+
     // 一次性写入头部
     output->append(optimizedHeader.c_str(), optimizedHeader.length());
-    
+
     // 添加响应体
     output->append(body_.c_str(), body_.length());
 }

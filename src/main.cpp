@@ -267,11 +267,7 @@ void setupRoutes(HttpRouter& router,
                 appService->handleHomepage(req, resp);
             }));
     
-    router.addRoute(HttpRequest::kGet, "/hello", 
-        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
-            [appService](const HttpRequest& req, HttpResponse* resp) {
-                appService->handleHello(req, resp);
-            }));
+    // Removed duplicate GET /hello route registration to prevent routing conflicts
     
     // POST版本的hello端点，用于性能测试
     router.addRoute(HttpRequest::kPost, "/hello", 

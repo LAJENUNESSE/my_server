@@ -92,7 +92,9 @@ std::vector<int> CpuAffinityOptimizer::getCurrentThreadAffinity() const {
             }
         }
     } else {
-        spdlog::error("获取线程CPU亲和性失败: {}", strerror(errno));
+        char errbuf[128];
+        strerror_r(errno, errbuf, sizeof(errbuf));
+        spdlog::error("获取线程CPU亲和性失败: {}", errbuf);
     }
     
     return boundCores;

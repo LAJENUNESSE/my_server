@@ -3,7 +3,17 @@
 #include <ctime>
 #include <iomanip>
 
-HttpPerformanceOptimizer::HttpPerformanceOptimizer() {
+HttpPerformanceOptimizer::HttpPerformanceOptimizer(size_t headerReserveSize)
+    : headerReserveSize_(headerReserveSize)
+{
+    initializeStatusCache();
+    updateHttpDateCache();
+}
+
+// Provide a default constructor for backward compatibility
+HttpPerformanceOptimizer::HttpPerformanceOptimizer()
+    : headerReserveSize_(256)
+{
     initializeStatusCache();
     updateHttpDateCache();
 }
@@ -28,7 +38,8 @@ std::string HttpPerformanceOptimizer::getOptimizedResponseHeader(int statusCode,
     auto start = std::chrono::high_resolution_clock::now();
     
     std::string response;
-    response.reserve(256); // 预分配合理的空间
+    // 预分配合理的空间，可配置或根据内容长度动态调整
+    response.reserve(headerReserveSize_ + contentType.length() + 32); // 32 for other headers
     
     // 使用缓存的状态行
     auto it = statusLineCache_.find(statusCode);
