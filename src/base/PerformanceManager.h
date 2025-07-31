@@ -92,5 +92,5 @@ private:
     /**
      * @brief 计算最优的CPU核心分配
      */
-    void calculateOptimalCoreAllocation(int ioThreadCount, int businessThreadCount);
+    void calculateOptimalCoreAllocation(int ioThreadCount, int businessThreadCount, double ioCoreRatio = 0.5);
 };

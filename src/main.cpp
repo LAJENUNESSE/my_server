@@ -18,11 +18,13 @@
 #include "base/StructuredLogger.h"
 #include "base/TraceContext.h"
 #include "base/PerformanceManager.h"
+#include "base/MetricsPublisher.h"
 #include "spdlog/spdlog.h"
 #include "nlohmann/json.hpp"
 #include <string>
 #include <functional>
 #include <memory>
+#include <fstream>
 
 // =================================================================
 // Service Setup and Initialization
@@ -137,6 +139,22 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     // 注册性能管理器（Phase 6.4新增）
     auto performanceManager = std::make_shared<PerformanceManager>();
     container->registerSingleton<PerformanceManager>(performanceManager);
+    
+    // Phase 7: 实时监控仪表盘组件
+    // 如果配置中启用了仪表盘功能
+    bool dashboardEnabled = true; // 默认启用，可以从配置文件读取
+    if (dashboardEnabled && cacheService) {
+        // 创建并启动指标发布器
+        auto metricsPublisher = std::make_shared<base::MetricsPublisher>(
+            metricsService, cacheService);
+        metricsPublisher->startPublishing(1000); // 每秒发布一次
+        container->registerSingleton<base::MetricsPublisher>(metricsPublisher);
+        
+        LOG_INFO_JSON("Phase 7 MetricsPublisher initialized", {
+            {"component", "MetricsPublisher"},
+            {"publish_interval_ms", 1000}
+        });
+    }
     
     LOG_INFO_JSON("Service container initialized with Phase 6.4 performance enhancements", {
         {"services_registered", 8},
@@ -265,6 +283,37 @@ void setupRoutes(HttpRouter& router,
         wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
             [appService](const HttpRequest& req, HttpResponse* resp) {
                 appService->handleHomepage(req, resp);
+            }));
+    
+    // Phase 7: 实时监控仪表盘静态页面
+    router.addRoute(HttpRequest::kGet, "/dashboard", 
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            [](const HttpRequest& req, HttpResponse* resp) {
+                resp->setStatusCode(HttpResponse::k200Ok);
+                resp->setStatusMessage("OK");
+                resp->setContentType("text/html; charset=utf-8");
+                
+                // 使用安全的静态文件处理器，防止目录遍历攻击
+                std::string requestedPath = "dashboard.html";
+                if (requestedPath.find("..") != std::string::npos || requestedPath.find('/') != std::string::npos) {
+                    resp->setStatusCode(HttpResponse::k400BadRequest);
+                    resp->setStatusMessage("Bad Request");
+                    resp->setBody("<h1>400 - Invalid file path</h1>");
+                } else {
+                    std::string fullPath = "www/" + requestedPath;
+                    // 推荐：使用专门的静态文件服务类
+                    // StaticFileHandler::serve(fullPath, resp);
+                    std::ifstream file(fullPath);
+                    if (file.is_open()) {
+                        std::string content((std::istreambuf_iterator<char>(file)),
+                                            std::istreambuf_iterator<char>());
+                        resp->setBody(content);
+                    } else {
+                        resp->setStatusCode(HttpResponse::k404NotFound);
+                        resp->setStatusMessage("Not Found");
+                        resp->setBody("<h1>404 - Dashboard not found</h1>");
+                    }
+                }
             }));
     
     // Removed duplicate GET /hello route registration to prevent routing conflicts

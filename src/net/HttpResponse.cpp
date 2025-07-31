@@ -40,13 +40,14 @@ void HttpResponse::appendToBuffer(Buffer *output) const
 
 void HttpResponse::appendToBufferOptimized(Buffer *output, HttpPerformanceOptimizer* optimizer) const
 {
-    // Null Object Pattern: use a default optimizer if nullptr is passed
-    static NullHttpPerformanceOptimizer nullOptimizer;
+    // 简化版本：暂时不使用优化器，直接调用标准方法
     if (!optimizer) {
-        optimizer = &nullOptimizer;
+        // 如果没有优化器，使用标准的appendToBuffer方法
+        appendToBuffer(output);
+        return;
     }
 
-    // 使用优化器快速构建响应
+    // 使用优化器快速构建响应（简化实现）
     std::string contentType = "text/html";
     auto it = headers_.find("Content-Type");
     if (it != headers_.end()) {

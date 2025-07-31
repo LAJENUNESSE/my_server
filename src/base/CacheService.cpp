@@ -40,6 +40,9 @@ RedisCacheService::RedisCacheService(const ::Config& config) {
         std::ostringstream connStr;
         connStr << host_ << ":" << port_ << "/" << database_;
         connectionString_ = connStr.str();
+
+        subscriber_ = nullptr; // 初始化subscriber指针
+        // subscriberMutex_在类定义中声明
         
         LOG_INFO_JSON("RedisCacheService initialized successfully", {
             {"host", host_},
@@ -225,6 +228,66 @@ bool RedisCacheService::flushAll() {
         return true;
     } catch (const std::exception& e) {
         LOG_ERROR_JSON("Cache flush all operation failed", {
+            {"error", e.what()},
+            {"component", "RedisCacheService"}
+        });
+        return false;
+    }
+}
+
+// Phase 7: Redis发布/订阅实现
+long RedisCacheService::publish(const std::string& channel, const std::string& message) {
+    try {
+        std::lock_guard<std::mutex> lock(redisMutex_);
+        long subscriberCount = redis_->publish(channel, message);
+        
+        LOG_DEBUG_JSON("Message published to Redis channel", {
+            {"component", "RedisCacheService"},
+            {"channel", channel},
+            {"message_size", message.size()},
+            {"subscriber_count", subscriberCount}
+        });
+        
+        return subscriberCount;
+    } catch (const std::exception& e) {
+        LOG_ERROR_JSON("Failed to publish message to Redis channel", {
+            {"error", e.what()},
+            {"component", "RedisCacheService"},
+            {"channel", channel}
+        });
+        return -1;
+    }
+}
+
+bool RedisCacheService::subscribe(const std::vector<std::string>& channels, 
+                                 std::function<void(const std::string&, const std::string&)> callback) {
+    try {
+        std::lock_guard<std::mutex> lock(subscriberMutex_);
+        if (!subscriber_) {
+            subscriber_ = std::make_unique<sw::redis::Subscriber>(redis_->subscriber());
+        }
+
+        // 设置消息回调
+        subscriber_->on_message([callback](std::string channel, std::string message) {
+            callback(channel, message);
+        });
+
+        // 订阅频道
+        for (const auto& channel : channels) {
+            subscriber_->subscribe(channel);
+
+            LOG_INFO_JSON("Subscribed to Redis channel", {
+                {"component", "RedisCacheService"},
+                {"channel", channel}
+            });
+        }
+
+        // 开始消费消息（这是一个阻塞操作）
+        subscriber_->consume();
+
+        return true;
+    } catch (const std::exception& e) {
+        LOG_ERROR_JSON("Failed to subscribe to Redis channels", {
             {"error", e.what()},
             {"component", "RedisCacheService"}
         });
@@ -489,6 +552,23 @@ bool MemoryCacheService::flushAll() {
     });
     
     return true;
+}
+
+// Phase 7: MemoryCacheService不支持发布/订阅（仅Redis支持）
+long MemoryCacheService::publish(const std::string& channel, const std::string& message) {
+    LOG_WARN_JSON("Publish operation not supported by MemoryCacheService", {
+        {"component", "MemoryCacheService"},
+        {"channel", channel}
+    });
+    return -1; // 表示不支持
+}
+
+bool MemoryCacheService::subscribe(const std::vector<std::string>& channels, 
+                                  std::function<void(const std::string&, const std::string&)> callback) {
+    LOG_WARN_JSON("Subscribe operation not supported by MemoryCacheService", {
+        {"component", "MemoryCacheService"}
+    });
+    return false; // 表示不支持
 }
 
 void MemoryCacheService::cleanupExpired() {

@@ -8,6 +8,8 @@
 #include <chrono>
 #include <mutex>
 #include <optional>
+#include <functional>
+#include <vector>
 
 namespace base {
 
@@ -67,6 +69,23 @@ public:
      * @return true if successful
      */
     virtual bool flushAll() = 0;
+
+    /**
+     * @brief 发布消息到Redis频道 (Phase 7)
+     * @param channel 频道名称
+     * @param message 消息内容
+     * @return 接收到消息的订阅者数量，失败返回-1
+     */
+    virtual long publish(const std::string& channel, const std::string& message) = 0;
+
+    /**
+     * @brief 订阅Redis频道 (Phase 7)
+     * @param channels 要订阅的频道列表
+     * @param callback 消息回调函数
+     * @return true if successful
+     */
+    virtual bool subscribe(const std::vector<std::string>& channels, 
+                          std::function<void(const std::string&, const std::string&)> callback) = 0;
 };
 
 /**
@@ -90,6 +109,11 @@ public:
     bool expire(const std::string& key, int ttlSeconds) override;
     nlohmann::json getStatus() override;
     bool flushAll() override;
+    
+    // Phase 7: Redis发布/订阅支持
+    long publish(const std::string& channel, const std::string& message) override;
+    bool subscribe(const std::vector<std::string>& channels, 
+                  std::function<void(const std::string&, const std::string&)> callback) override;
 
     /**
      * @brief 批量设置缓存
@@ -168,6 +192,11 @@ public:
     bool expire(const std::string& key, int ttlSeconds) override;
     nlohmann::json getStatus() override;
     bool flushAll() override;
+    
+    // Phase 7: Redis发布/订阅（内存缓存不支持，返回错误）
+    long publish(const std::string& channel, const std::string& message) override;
+    bool subscribe(const std::vector<std::string>& channels, 
+                  std::function<void(const std::string&, const std::string&)> callback) override;
 
 private:
     struct CacheEntry {

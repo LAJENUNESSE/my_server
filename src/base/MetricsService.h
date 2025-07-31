@@ -6,6 +6,8 @@
 #include <mutex>
 #include <chrono>
 #include <memory>
+#include <deque>
+#include "nlohmann/json.hpp"
 
 namespace base {
 
@@ -128,7 +130,7 @@ private:
  */
 class MetricsService {
 public:
-    MetricsService() = default;
+    MetricsService();
     ~MetricsService() = default;
 
     // 禁止拷贝和移动
@@ -168,6 +170,12 @@ public:
     std::string getPrometheusMetrics() const;
 
     /**
+     * @brief 获取JSON格式的指标数据 (Phase 7)
+     * @return JSON格式的指标数据，包含所有核心监控指标
+     */
+    nlohmann::json getMetricsAsJson() const;
+
+    /**
      * @brief 记录HTTP请求
      * @param method HTTP方法
      * @param path 请求路径
@@ -187,6 +195,24 @@ public:
      */
     void recordDisconnection();
 
+    /**
+     * @brief 获取系统启动时间
+     * @return 启动时间戳
+     */
+    std::chrono::steady_clock::time_point getStartTime() const { return startTime_; }
+
+    /**
+     * @brief 获取当前QPS
+     * @return 过去60秒的平均QPS
+     */
+    double getCurrentQPS() const;
+
+    /**
+     * @brief 获取端点统计信息
+     * @return 端点统计的JSON数组
+     */
+    nlohmann::json getEndpointMetrics() const;
+
 private:
     mutable std::mutex mutex_;
     
@@ -202,7 +228,57 @@ private:
     std::shared_ptr<GaugeMetric> httpConnectionsActive_;
     std::shared_ptr<HistogramMetric> httpRequestDuration_;
 
+    // Phase 7 扩展：实时监控支持
+    std::chrono::steady_clock::time_point startTime_;
+    
+    // QPS计算支持
+    mutable std::mutex qpsMutex_;
+    std::deque<std::chrono::steady_clock::time_point> recentRequestTimestamps_;
+    
+    // 端点统计
+    struct EndpointStats {
+        uint64_t requestCount = 0;
+        double totalDuration = 0.0;
+        std::chrono::steady_clock::time_point lastAccessed;
+        std::unordered_map<int, uint64_t> statusCodes; // 状态码统计
+    };
+    mutable std::mutex endpointMutex_;
+    std::unordered_map<std::string, EndpointStats> endpointStats_;
+    
+    // 状态码统计
+    std::atomic<uint64_t> successRequests_{0}; // 2xx
+    std::atomic<uint64_t> clientErrors_{0};    // 4xx  
+    std::atomic<uint64_t> serverErrors_{0};    // 5xx
+    
+    // WebSocket统计
+    std::atomic<uint64_t> wsConnections_{0};
+    std::atomic<uint64_t> wsMessagesSent_{0};
+    std::atomic<uint64_t> wsMessagesReceived_{0};
+
     void initializeCoreMetrics();
+    
+    /**
+     * @brief 清理过期的请求时间戳
+     */
+    void cleanupOldTimestamps();
+    
+    /**
+     * @brief 计算平均响应时间
+     * @return 平均响应时间（毫秒）
+     */
+    double calculateAverageResponseTime() const;
+    
+    /**
+     * @brief 获取系统内存使用量
+     * @return 内存使用量（MB）
+     */
+    double getCurrentMemoryUsage() const;
+    
+    /**
+     * @brief 获取系统CPU使用率
+     * @return CPU使用率（百分比）
+     */
+    double getCurrentCPUUsage() const;
 };
 
 } // namespace base

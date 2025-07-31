@@ -17,6 +17,7 @@
 class HttpPerformanceOptimizer {
 public:
     HttpPerformanceOptimizer();
+    explicit HttpPerformanceOptimizer(size_t headerReserveSize);
     ~HttpPerformanceOptimizer() = default;
 
     /**
@@ -59,6 +60,9 @@ public:
     PerformanceStats getStats() const { return stats_; }
 
 private:
+    // 响应头预分配大小
+    size_t headerReserveSize_;
+    
     // 常用状态码的响应行缓存
     std::unordered_map<int, std::string> statusLineCache_;
     

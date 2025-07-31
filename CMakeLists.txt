@@ -43,6 +43,7 @@ add_executable(my_server_app
     src/base/EnhancedHttpTracingMiddleware.cpp  # <-- 【Phase 6.3 增强追踪新增】
     src/base/PerformanceManager.cpp        # <-- 【Phase 6.4 性能优化新增】
     src/base/CpuAffinityOptimizer.cpp      # <-- 【Phase 6.4 性能优化新增】
+    src/base/MetricsPublisher.cpp          # <-- 【Phase 7 实时监控新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -63,6 +64,7 @@ add_executable(my_server_app
     src/net/WebSocketFrame.cpp             # <-- 【Phase 6.4 WebSocket新增】
     src/net/WebSocketManager.cpp           # <-- 【Phase 6.4 WebSocket新增】
     src/net/WebSocketConnection.cpp        # <-- 【Phase 6.4 WebSocket新增】
+    src/net/WebSocketMetricsHandler.cpp    # <-- 【Phase 7 实时监控新增】
 )
 
 target_include_directories(my_server_app PRIVATE 
@@ -103,6 +105,7 @@ add_executable(my_server_tests
     tests/config_error_handling_test.cpp     # <-- 【配置错误处理测试】
     tests/opentelemetry_integration_test.cpp # <-- 【Phase 6.3 OpenTelemetry测试】
     tests/websocket_test.cpp                 # <-- 【Phase 6.4 WebSocket测试】
+    tests/phase7_metrics_test.cpp            # <-- 【Phase 7 实时监控测试】
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】

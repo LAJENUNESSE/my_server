@@ -310,6 +310,35 @@ void WebSocketManager::broadcastBinary(const std::vector<uint8_t>& data, const s
     }
 }
 
+void WebSocketManager::broadcastMessage(const WebSocketMessage& message, const std::string& excludeId) {
+    std::lock_guard<std::mutex> lock(connectionsMutex_);
+    
+    for (const auto& [id, connection] : connections_) {
+        if (id != excludeId && connection->getState() == WebSocketState::OPEN) {
+            switch (message.type) {
+                case WebSocketMessageType::TEXT:
+                    {
+                        std::string text(message.data.begin(), message.data.end());
+                        connection->sendText(text);
+                    }
+                    break;
+                case WebSocketMessageType::BINARY:
+                    connection->sendBinary(message.data);
+                    break;
+                case WebSocketMessageType::PING:
+                    connection->sendPing(message.data);
+                    break;
+                case WebSocketMessageType::PONG:
+                    connection->sendPong(message.data);
+                    break;
+                default:
+                    // CLOSE类型不适合广播
+                    break;
+            }
+        }
+    }
+}
+
 void WebSocketManager::broadcastToRoom(const std::string& room, const std::string& message, const std::string& excludeId) {
     std::unordered_set<std::string> roomConnections;
     

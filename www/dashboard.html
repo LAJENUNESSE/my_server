@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>实时监控仪表盘 - Phase 7</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #00000A 0%, #001122 100%);
+            color: #ffffff;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .dashboard {
+            padding: 2rem;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 2rem;
+            color: #00B8FF;
+            text-shadow: 0 0 20px rgba(0, 184, 255, 0.5);
+        }
+
+        .connection-status {
+            text-align: center;
+            margin-bottom: 2rem;
+            padding: 1rem;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(0, 184, 255, 0.3);
+            border-radius: 12px;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.connected {
+            background: #00ff88;
+            box-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+        }
+
+        .status-indicator.connecting {
+            background: #ffaa00;
+            box-shadow: 0 0 10px rgba(255, 170, 0, 0.5);
+        }
+
+        .status-indicator.disconnected {
+            background: #ff4444;
+            box-shadow: 0 0 10px rgba(255, 68, 68, 0.5);
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.6;
+            }
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .metric-card {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(0, 184, 255, 0.2);
+            border-radius: 16px;
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(0, 184, 255, 0.6);
+            box-shadow: 0 20px 40px rgba(0, 184, 255, 0.1);
+        }
+
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #00B8FF, transparent);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .metric-card:hover::before {
+            opacity: 1;
+        }
+
+        .metric-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #00B8FF;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 0.5rem;
+        }
+
+        .metric-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #ffffff;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
+            margin-bottom: 0.25rem;
+        }
+
+        .metric-unit {
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .raw-data {
+            margin-top: 2rem;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(0, 184, 255, 0.2);
+            border-radius: 12px;
+            padding: 1rem;
+        }
+
+        .raw-data h3 {
+            color: #00B8FF;
+            margin-bottom: 0.5rem;
+            font-size: 1.1rem;
+        }
+
+        .raw-data pre {
+            color: rgba(255, 255, 255, 0.8);
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 0.85rem;
+            white-space: pre-wrap;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .timestamp {
+            text-align: center;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 0.85rem;
+            margin-top: 1rem;
+        }
+
+        /* 简单的加载动画 */
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(0, 184, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #00B8FF;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="dashboard">
+        <h1>🚀 实时监控仪表盘</h1>
+
+        <div class="connection-status">
+            <span class="status-indicator connecting" id="statusIndicator"></span>
+            <span id="connectionStatus">正在连接...</span>
+        </div>
+
+        <div class="metrics-grid">
+            <div class="metric-card">
+                <div class="metric-title">HTTP请求总数</div>
+                <div class="metric-value" id="httpRequestsTotal">-</div>
+                <div class="metric-unit">requests</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-title">活跃连接数</div>
+                <div class="metric-value" id="activeConnections">-</div>
+                <div class="metric-unit">connections</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-title">平均响应时间</div>
+                <div class="metric-value" id="avgResponseTime">-</div>
+                <div class="metric-unit">ms</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-title">QPS (每秒请求数)</div>
+                <div class="metric-value" id="qps">-</div>
+                <div class="metric-unit">req/s</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-title">总请求处理数</div>
+                <div class="metric-value" id="totalRequests">-</div>
+                <div class="metric-unit">requests</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-title">总处理时间</div>
+                <div class="metric-value" id="totalDuration">-</div>
+                <div class="metric-unit">ms</div>
+            </div>
+        </div>
+
+        <div class="raw-data">
+            <h3>📊 原始数据流</h3>
+            <pre id="rawData">等待数据...</pre>
+        </div>
+
+        <div class="timestamp" id="lastUpdate">
+            最后更新: -
+        </div>
+    </div>
+
+    <script>
+        class DashboardWebSocket {
+            constructor() {
+                this.ws = null;
+                this.reconnectAttempts = 0;
+                this.maxReconnectAttempts = 5;
+                this.reconnectDelay = 3000;
+
+                this.statusIndicator = document.getElementById('statusIndicator');
+                this.connectionStatus = document.getElementById('connectionStatus');
+                this.rawDataElement = document.getElementById('rawData');
+                this.lastUpdateElement = document.getElementById('lastUpdate');
+
+                this.connect();
+            }
+
+            connect() {
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                // Use configurable port or fallback to current location port, default to 9999 if not set
+                const wsPort = window.WS_PORT || window.location.port || '9999';
+                const wsUrl = `${protocol}//${window.location.hostname}:${wsPort}/ws`;
+
+                console.log('Connecting to WebSocket:', wsUrl);
+                this.updateStatus('connecting', '正在连接...');
+
+                try {
+                    this.ws = new WebSocket(wsUrl);
+                    this.setupEventHandlers();
+                } catch (error) {
+                    console.error('WebSocket connection failed:', error);
+                    this.updateStatus('disconnected', '连接失败');
+                    this.scheduleReconnect();
+                }
+            }
+
+            setupEventHandlers() {
+                this.ws.onopen = () => {
+                    console.log('WebSocket connected');
+                    this.updateStatus('connected', '已连接');
+                    this.reconnectAttempts = 0;
+                };
+
+                this.ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        this.updateMetrics(data);
+                        this.updateRawData(data);
+                        this.updateTimestamp();
+                    } catch (error) {
+                        console.error('Failed to parse message:', error, event.data);
+                    }
+                };
+
+                this.ws.onclose = (event) => {
+                    console.log('WebSocket closed:', event.code, event.reason);
+                    this.updateStatus('disconnected', '连接已断开');
+                    this.scheduleReconnect();
+                };
+
+                this.ws.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                    this.updateStatus('disconnected', '连接错误');
+                };
+            }
+
+            updateStatus(status, message) {
+                this.statusIndicator.className = `status-indicator ${status}`;
+                this.connectionStatus.textContent = message;
+            }
+
+            updateMetrics(data) {
+                // 更新各种指标
+                this.updateElement('httpRequestsTotal', data.http_requests_total || 0);
+                this.updateElement('activeConnections', data.active_connections || 0);
+
+                if (data.http_request_duration) {
+                    this.updateElement('avgResponseTime',
+                        Math.round(data.http_request_duration.average_ms * 100) / 100);
+                    this.updateElement('totalRequests', data.http_request_duration.total_requests || 0);
+                    this.updateElement('totalDuration',
+                        Math.round(data.http_request_duration.total_duration_ms * 100) / 100);
+                }
+
+                this.updateElement('qps', Math.round(data.qps * 100) / 100 || 0);
+            }
+
+            updateElement(id, value) {
+                const element = document.getElementById(id);
+                if (element) {
+                    // 添加简单的动画效果
+                    element.style.transform = 'scale(1.05)';
+                    element.textContent = this.formatNumber(value);
+                    setTimeout(() => {
+                        element.style.transform = 'scale(1)';
+                    }, 200);
+                }
+            }
+
+            formatNumber(num) {
+                if (typeof num !== 'number') return num;
+
+                if (num >= 1000000) {
+                    return (num / 1000000).toFixed(1) + 'M';
+                } else if (num >= 1000) {
+                    return (num / 1000).toFixed(1) + 'K';
+                } else {
+                    return num.toString();
+                }
+            }
+
+            updateRawData(data) {
+                this.rawDataElement.textContent = JSON.stringify(data, null, 2);
+            }
+
+            updateTimestamp() {
+                const now = new Date();
+                this.lastUpdateElement.textContent =
+                    `最后更新: ${now.toLocaleTimeString('zh-CN')}`;
+            }
+
+            scheduleReconnect() {
+                if (this.reconnectAttempts < this.maxReconnectAttempts) {
+                    this.reconnectAttempts++;
+                    console.log(`Reconnecting in ${this.reconnectDelay}ms (attempt ${this.reconnectAttempts})`);
+
+                    setTimeout(() => {
+                        this.connect();
+                    }, this.reconnectDelay);
+
+                    this.updateStatus('connecting',
+                        `重连中... (${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
+                } else {
+                    this.updateStatus('disconnected', '连接失败，请刷新页面重试');
+                }
+            }
+        }
+
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            new DashboardWebSocket();
+        });
+    </script>
+</body>
+
+</html>

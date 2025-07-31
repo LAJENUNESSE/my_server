@@ -249,6 +249,13 @@ public:
     void broadcastBinary(const std::vector<uint8_t>& data, const std::string& excludeId = "");
 
     /**
+     * @brief 广播WebSocket消息给所有连接
+     * @param message WebSocket消息
+     * @param excludeId 排除的连接ID（可选）
+     */
+    void broadcastMessage(const WebSocketMessage& message, const std::string& excludeId = "");
+
+    /**
      * @brief 向指定房间广播消息
      * @param room 房间名称
      * @param message 消息内容
