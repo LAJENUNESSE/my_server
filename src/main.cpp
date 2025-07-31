@@ -17,6 +17,7 @@
 #include "base/SecurityMiddleware.h"
 #include "base/StructuredLogger.h"
 #include "base/TraceContext.h"
+#include "base/PerformanceManager.h"
 #include "spdlog/spdlog.h"
 #include "nlohmann/json.hpp"
 #include <string>
@@ -133,9 +134,13 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     auto appService = std::make_shared<base::ApplicationService>(container);
     container->registerSingleton<base::ApplicationService>(appService);
     
-    LOG_INFO_JSON("Service container initialized with Phase 5 security enhancements", {
-        {"services_registered", 7},
-        {"services", {"MetricsService", "DatabaseService", "CacheService", "UserAuthService", "SecurityService", "SecurityMiddleware", "HealthCheckService", "ApplicationService"}},
+    // 注册性能管理器（Phase 6.4新增）
+    auto performanceManager = std::make_shared<PerformanceManager>();
+    container->registerSingleton<PerformanceManager>(performanceManager);
+    
+    LOG_INFO_JSON("Service container initialized with Phase 6.4 performance enhancements", {
+        {"services_registered", 8},
+        {"services", {"MetricsService", "DatabaseService", "CacheService", "UserAuthService", "SecurityService", "SecurityMiddleware", "HealthCheckService", "ApplicationService", "PerformanceManager"}},
         {"database_enabled", databaseService != nullptr},
         {"cache_type", databaseService ? "redis_or_memory" : "memory"},
         {"auth_type", databaseService ? "enhanced" : "simple"},
@@ -263,6 +268,13 @@ void setupRoutes(HttpRouter& router,
             }));
     
     router.addRoute(HttpRequest::kGet, "/hello", 
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            [appService](const HttpRequest& req, HttpResponse* resp) {
+                appService->handleHello(req, resp);
+            }));
+    
+    // POST版本的hello端点，用于性能测试
+    router.addRoute(HttpRequest::kPost, "/hello", 
         wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
             [appService](const HttpRequest& req, HttpResponse* resp) {
                 appService->handleHello(req, resp);
@@ -424,6 +436,21 @@ int main(int argc, char *argv[])
         EventLoop loop;
         InetAddress listenAddr(config.getPort());
         TcpServer server(&loop, listenAddr, "EnhancedHttpServer");
+
+        // 初始化性能优化管理器（Phase 6.4新增）
+        auto performanceManager = serviceContainer->getService<PerformanceManager>();
+        int threadCount = config.getThreadNum();
+        int ioThreadCount = std::min(threadCount, 4); // I/O线程通常不需要太多
+        int businessThreadCount = threadCount - ioThreadCount;
+        
+        if (performanceManager->initialize(ioThreadCount, businessThreadCount)) {
+            LOG_INFO_JSON("Performance optimization initialized", {
+                {"io_threads", ioThreadCount},
+                {"business_threads", businessThreadCount},
+                {"total_threads", threadCount},
+                {"component", "PerformanceManager"}
+            });
+        }
 
         // 创建HTTP路由器并配置路由
         HttpRouter router;

@@ -41,6 +41,8 @@ add_executable(my_server_app
     src/base/SecurityMiddleware.cpp        # <-- 【Phase 5 安全新增】
     src/base/OpenTelemetryManager.cpp      # <-- 【Phase 6.3 追踪新增】
     src/base/EnhancedHttpTracingMiddleware.cpp  # <-- 【Phase 6.3 增强追踪新增】
+    src/base/PerformanceManager.cpp        # <-- 【Phase 6.4 性能优化新增】
+    src/base/CpuAffinityOptimizer.cpp      # <-- 【Phase 6.4 性能优化新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -57,6 +59,7 @@ add_executable(my_server_app
     src/net/HttpResponse.cpp
     src/net/HttpRouter.cpp
     src/net/HttpCompressionMiddleware.cpp  # <-- 【Phase 6 压缩新增】
+    src/net/HttpPerformanceOptimizer.cpp   # <-- 【Phase 6.4 HTTP优化新增】
     src/net/WebSocketFrame.cpp             # <-- 【Phase 6.4 WebSocket新增】
     src/net/WebSocketManager.cpp           # <-- 【Phase 6.4 WebSocket新增】
     src/net/WebSocketConnection.cpp        # <-- 【Phase 6.4 WebSocket新增】
@@ -118,6 +121,8 @@ add_executable(my_server_tests
     src/base/SecurityMiddleware.cpp          # <-- 【Phase 5 安全新增】
     src/base/OpenTelemetryManager.cpp        # <-- 【Phase 6.3 追踪新增】
     src/base/EnhancedHttpTracingMiddleware.cpp    # <-- 【Phase 6.3 增强追踪新增】
+    src/base/PerformanceManager.cpp          # <-- 【Phase 6.4 性能优化新增】
+    src/base/CpuAffinityOptimizer.cpp        # <-- 【Phase 6.4 性能优化新增】
     src/net/InetAddress.cpp                  # <-- 【网络基础】
     src/net/Socket.cpp                       # <-- 【网络基础】
     src/net/Channel.cpp                      # <-- 【网络基础】
@@ -129,6 +134,7 @@ add_executable(my_server_tests
     src/net/HttpRequest.cpp                  # <-- 【新增】
     src/net/HttpResponse.cpp                 # <-- 【新增】
     src/net/HttpCompressionMiddleware.cpp    # <-- 【Phase 6 HTTP压缩新增】
+    src/net/HttpPerformanceOptimizer.cpp     # <-- 【Phase 6.4 HTTP优化新增】
     src/net/WebSocketFrame.cpp               # <-- 【Phase 6.4 WebSocket新增】
     src/net/WebSocketManager.cpp             # <-- 【Phase 6.4 WebSocket新增】
     src/net/WebSocketConnection.cpp          # <-- 【Phase 6.4 WebSocket新增】

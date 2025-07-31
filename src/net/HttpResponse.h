@@ -4,6 +4,7 @@
 #include <map>
 
 class Buffer; // 前向声明
+class HttpPerformanceOptimizer; // 前向声明
 
 class HttpResponse
 {
@@ -42,6 +43,10 @@ public:
 
     // 将 HttpResponse 对象的内容序列化到缓冲区
     void appendToBuffer(Buffer *output) const;
+    
+    // 性能优化版本：使用优化器快速构建响应
+    void appendToBufferOptimized(Buffer *output, HttpPerformanceOptimizer* optimizer) const;
+    
     HttpStatusCode statusCode() const { return statusCode_; }
     const std::string &body() const { return body_; }
 

@@ -55,12 +55,12 @@ int main(int argc, char* argv[]) {
         std::this_thread::sleep_for(std::chrono::seconds(1));
         
         // 3. HTTP POST 测试
-        spdlog::info("\n--- 测试3: HTTP POST 登录测试 ---");
-        nlohmann::json loginData;
-        loginData["username"] = "testuser";
-        loginData["password"] = "testpass";
+        spdlog::info("\n--- 测试3: HTTP POST Hello测试 ---");
+        nlohmann::json testData;
+        testData["message"] = "performance test";
+        testData["timestamp"] = std::chrono::system_clock::now().time_since_epoch().count();
         
-        auto result3 = benchmark.runHttpPostTest("/api/login", loginData.dump());
+        auto result3 = benchmark.runHttpPostTest("/hello", testData.dump());
         results.push_back(result3);
         
         std::this_thread::sleep_for(std::chrono::seconds(1));
