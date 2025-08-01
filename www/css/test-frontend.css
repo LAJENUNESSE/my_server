@@ -1,0 +1,297 @@
+/* Phase 7 前端测试页面样式 */
+
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: linear-gradient(135deg, #00000A 0%, #001122 100%);
+    color: #ffffff;
+    margin: 0;
+    padding: 2rem;
+}
+
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+/* 头部样式 */
+.header {
+    text-align: center;
+    margin-bottom: 2rem;
+}
+
+.header h1 {
+    color: #00B8FF;
+    text-shadow: 0 0 20px rgba(0, 184, 255, 0.5);
+    font-size: 2.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.header p {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 1.1rem;
+}
+
+/* 测试控制面板 */
+.test-controls {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(0, 184, 255, 0.2);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+    backdrop-filter: blur(20px);
+}
+
+.test-controls h3 {
+    color: #00B8FF;
+    margin-bottom: 1rem;
+    font-size: 1.3rem;
+}
+
+/* 按钮组 */
+.button-group {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 1rem;
+}
+
+/* 按钮样式 */
+.btn {
+    background: linear-gradient(135deg, #00B8FF, #0088CC);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    padding: 0.75rem 1.5rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    min-width: 140px;
+}
+
+.btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(0, 184, 255, 0.3);
+}
+
+.btn:active {
+    transform: translateY(0);
+}
+
+.btn:focus {
+    outline: 2px solid rgba(0, 184, 255, 0.5);
+    outline-offset: 2px;
+}
+
+.btn.success {
+    background: linear-gradient(135deg, #00ff88, #00cc66);
+}
+
+.btn.success:hover {
+    box-shadow: 0 8px 25px rgba(0, 255, 136, 0.3);
+}
+
+.btn.warning {
+    background: linear-gradient(135deg, #ffaa00, #cc8800);
+}
+
+.btn.warning:hover {
+    box-shadow: 0 8px 25px rgba(255, 170, 0, 0.3);
+}
+
+.btn.danger {
+    background: linear-gradient(135deg, #ff4444, #cc3333);
+}
+
+.btn.danger:hover {
+    box-shadow: 0 8px 25px rgba(255, 68, 68, 0.3);
+}
+
+/* 状态显示 */
+.status {
+    text-align: center;
+    margin-top: 1rem;
+    padding: 1rem;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(0, 184, 255, 0.2);
+    font-weight: 500;
+}
+
+.status.success {
+    background: rgba(0, 255, 136, 0.1);
+    border-color: rgba(0, 255, 136, 0.3);
+    color: #00ff88;
+}
+
+.status.warning {
+    background: rgba(255, 170, 0, 0.1);
+    border-color: rgba(255, 170, 0, 0.3);
+    color: #ffaa00;
+}
+
+.status.error {
+    background: rgba(255, 68, 68, 0.1);
+    border-color: rgba(255, 68, 68, 0.3);
+    color: #ff4444;
+}
+
+/* 状态容器 */
+.status-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+/* 统计信息 */
+.statistics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.2);
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.stat-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+    transition: all 0.3s ease;
+}
+
+.stat-item:hover {
+    background: rgba(255, 255, 255, 0.1);
+    transform: translateY(-1px);
+}
+
+.stat-label {
+    color: #B0C4DE;
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.stat-value {
+    color: #00B8FF;
+    font-size: 1.1rem;
+    font-weight: 700;
+    background: linear-gradient(45deg, #00B8FF, #00ff88);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+/* 仪表盘区域 */
+.dashboard-section {
+    margin-bottom: 2rem;
+}
+
+.dashboard-section h2 {
+    color: #00B8FF;
+    margin-bottom: 1rem;
+    font-size: 1.5rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* iframe容器 */
+.iframe-container {
+    border: 2px solid rgba(0, 184, 255, 0.3);
+    border-radius: 12px;
+    overflow: hidden;
+    height: 80vh;
+    min-height: 600px;
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.iframe-container iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+}
+
+/* 统计信息 */
+.stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin: 1rem 0;
+}
+
+.stat-item {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(0, 184, 255, 0.2);
+    border-radius: 8px;
+    padding: 0.75rem;
+    text-align: center;
+}
+
+.stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #00ff88;
+    margin-bottom: 0.25rem;
+}
+
+.stat-label {
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.7);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+    body {
+        padding: 1rem;
+    }
+
+    .header h1 {
+        font-size: 2rem;
+    }
+
+    .button-group {
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .btn {
+        width: 100%;
+        max-width: 300px;
+    }
+
+    .iframe-container {
+        height: 70vh;
+        min-height: 500px;
+    }
+
+    .stats-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    body {
+        padding: 0.5rem;
+    }
+
+    .header h1 {
+        font-size: 1.5rem;
+    }
+
+    .test-controls {
+        padding: 1rem;
+    }
+
+    .iframe-container {
+        height: 60vh;
+        min-height: 400px;
+    }
+}
