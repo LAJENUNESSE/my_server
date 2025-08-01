@@ -274,19 +274,7 @@ double MetricsService::getCurrentMemoryUsage() const {
 double MetricsService::getCurrentCPUUsage() const {
     // 简化的CPU使用率计算（基于 /proc/stat）
     // 在生产环境中应该使用更精确的方法
-    static auto lastTime = std::chrono::steady_clock::now();
-    static long long lastIdleTime = 0;
-    static long long lastTotalTime = 0;
-    
-    try {
-        std::ifstream file("/proc/stat");
-        std::string line;
-        
-        if (std::getline(file, line) && line.substr(0, 3) == "cpu") {
-            std::istringstream iss(line);
-double MetricsService::getCurrentCPUUsage() const {
-    // 简化的CPU使用率计算（基于 /proc/stat）
-    // 在生产环境中应该使用更精确的方法
+    static double lastCPUUsage = 0.0;
     std::lock_guard<std::mutex> lock(cpuUsageMutex_);
     try {
         std::ifstream file("/proc/stat");
@@ -306,82 +294,37 @@ double MetricsService::getCurrentCPUUsage() const {
             auto timeDiff = std::chrono::duration_cast<std::chrono::milliseconds>(
                 now - lastCPUTime_).count();
             
-            if (timeDiff > 1000 && lastCPUTotalTime_ > 0) { // 更新间隔至少1秒
+            if (lastCPUTotalTime_ > 0 && timeDiff > 1000) { // 更新间隔至少1秒
                 long long totalDiff = totalTime - lastCPUTotalTime_;
                 long long idleDiff = idleTime - lastCPUIdleTime_;
                 
                 if (totalDiff > 0) {
                     double cpuUsage = (1.0 - (double)idleDiff / totalDiff) * 100.0;
-                    
-                    lastCPUTime_ = now;
-                    lastCPUIdleTime_ = idleTime;
-                    lastCPUTotalTime_ = totalTime;
-                    
-                    return std::max(0.0, std::min(100.0, cpuUsage));
+                    lastCPUUsage = std::max(0.0, std::min(100.0, cpuUsage));
                 }
+                lastCPUTime_ = now;
+                lastCPUIdleTime_ = idleTime;
+                lastCPUTotalTime_ = totalTime;
+                return lastCPUUsage;
             }
-            
+
             // 首次调用或时间间隔太短时更新基础值
             if (lastCPUTotalTime_ == 0 || timeDiff < 1000) {
                 lastCPUTime_ = now;
                 lastCPUIdleTime_ = idleTime;
-void MetricsService::recordHttpRequest(const std::string& method, const std::string& path, 
-                                     int statusCode, double duration) {
-    // 确保核心指标已初始化
-    if (!httpRequestsTotal_) {
-        initializeCoreMetrics();
-    }
-    
-    // 记录请求总数
-    httpRequestsTotal_->increment();
-    
-    // 记录请求耗时
-    httpRequestDuration_->observe(duration);
-    
-    // 记录QPS统计
-    {
-        std::lock_guard<std::mutex> lock(qpsMutex_);
-        recentRequestTimestamps_.push_back(std::chrono::steady_clock::now());
-        
-        // 定期清理过期数据（每100个请求清理一次）
-        if (recentRequestTimestamps_.size() % 100 == 0) {
-            auto now = std::chrono::steady_clock::now();
-            auto cutoff = now - std::chrono::seconds(60);
-            
-            while (!recentRequestTimestamps_.empty() && 
-                   recentRequestTimestamps_.front() < cutoff) {
-                recentRequestTimestamps_.pop_front();
+                lastCPUTotalTime_ = totalTime;
+                return lastCPUUsage;
             }
         }
-        
-        // 限制队列大小，避免内存泄漏
-        if (recentRequestTimestamps_.size() > MAX_REQUEST_TIMESTAMPS) { // 最多保留1小时的数据
-            recentRequestTimestamps_.pop_front();
-        }
+    } catch (const std::exception& e) {
+        spdlog::warn("Failed to read CPU usage: {}", e.what());
     }
     
-    // 记录状态码统计
-    if (statusCode >= 200 && statusCode < 300) {
-        successRequests_++;
-    } else if (statusCode >= 400 && statusCode < 500) {
-        clientErrors_++;
-    } else if (statusCode >= 500) {
-        serverErrors_++;
-    }
-    
-    // 记录端点统计
-    std::string endpoint = method + " " + path;
-    {
-        std::lock_guard<std::mutex> lock(endpointMutex_);
-        auto& stats = endpointStats_[endpoint];
-        stats.requestCount++;
-        stats.totalDuration += duration;
-        stats.lastAccessed = std::chrono::steady_clock::now();
-        stats.statusCodes[statusCode]++;
-    }
-    
-    spdlog::debug("Recorded HTTP request: {} {} -> {} ({}ms)", method, path, statusCode, duration);
+    return lastCPUUsage; // 返回上次计算的CPU使用率
 }
+
+void MetricsService::recordConnection() {
+    if (!httpConnectionsActive_) {
         initializeCoreMetrics();
     }
     
@@ -412,6 +355,64 @@ void MetricsService::initializeCoreMetrics() {
     }
     
     spdlog::info("Core metrics initialized");
+}
+
+void MetricsService::recordHttpRequest(const std::string& method, const std::string& path, 
+                                     int statusCode, double duration) {
+    // 确保核心指标已初始化
+    if (!httpRequestsTotal_) {
+        initializeCoreMetrics();
+    }
+    
+    // 记录请求总数
+    httpRequestsTotal_->increment();
+    
+    // 记录请求耗时
+    httpRequestDuration_->observe(duration);
+    
+    // 记录QPS统计
+    {
+        std::lock_guard<std::mutex> lock(qpsMutex_);
+        recentRequestTimestamps_.push_back(std::chrono::steady_clock::now());
+        
+        // 定期清理过期数据（每100个请求清理一次）
+        if (recentRequestTimestamps_.size() % 100 == 0) {
+            auto now = std::chrono::steady_clock::now();
+            auto cutoff = now - std::chrono::seconds(60);
+            
+            while (!recentRequestTimestamps_.empty() && 
+                   recentRequestTimestamps_.front() < cutoff) {
+                recentRequestTimestamps_.pop_front();
+            }
+        }
+        
+        // 限制队列大小，避免内存泄漏
+        if (recentRequestTimestamps_.size() > MAX_REQUEST_TIMESTAMPS) {
+            recentRequestTimestamps_.pop_front();
+        }
+    }
+    
+    // 记录状态码统计
+    if (statusCode >= 200 && statusCode < 300) {
+        successRequests_++;
+    } else if (statusCode >= 400 && statusCode < 500) {
+        clientErrors_++;
+    } else if (statusCode >= 500) {
+        serverErrors_++;
+    }
+    
+    // 记录端点统计
+    std::string endpoint = method + " " + path;
+    {
+        std::lock_guard<std::mutex> lock(endpointMutex_);
+        auto& stats = endpointStats_[endpoint];
+        stats.requestCount++;
+        stats.totalDuration += duration;
+        stats.lastAccessed = std::chrono::steady_clock::now();
+        stats.statusCodes[statusCode]++;
+    }
+    
+    spdlog::debug("Recorded HTTP request: {} {} -> {} ({}ms)", method, path, statusCode, duration);
 }
 
 } // namespace base

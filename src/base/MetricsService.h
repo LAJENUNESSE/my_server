@@ -227,6 +227,9 @@ private:
     std::shared_ptr<CounterMetric> httpRequestsTotal_;
     std::shared_ptr<GaugeMetric> httpConnectionsActive_;
     std::shared_ptr<HistogramMetric> httpRequestDuration_;
+    
+    // 常量定义
+    static constexpr size_t MAX_REQUEST_TIMESTAMPS = 6000; // e.g., store up to 6000 timestamps
 
     // Phase 7 扩展：实时监控支持
     std::chrono::steady_clock::time_point startTime_;
@@ -254,6 +257,12 @@ private:
     std::atomic<uint64_t> wsConnections_{0};
     std::atomic<uint64_t> wsMessagesSent_{0};
     std::atomic<uint64_t> wsMessagesReceived_{0};
+    
+    // CPU使用率计算
+    mutable std::mutex cpuUsageMutex_;
+    mutable std::chrono::steady_clock::time_point lastCPUTime_;
+    mutable long long lastCPUIdleTime_{0};
+    mutable long long lastCPUTotalTime_{0};
 
     void initializeCoreMetrics();
     

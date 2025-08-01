@@ -155,6 +155,10 @@ private:
     std::string password_;
     int database_;
     int connectionTimeout_;
+    
+    // Phase 7: 发布/订阅支持
+    std::unique_ptr<sw::redis::Subscriber> subscriber_;
+    mutable std::mutex subscriberMutex_;
 
     /**
      * @brief 检查Redis连接是否有效

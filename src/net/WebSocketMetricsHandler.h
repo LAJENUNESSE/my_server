@@ -28,9 +28,11 @@ public:
      * @brief 构造函数
      * @param wsManager WebSocket管理器
      * @param cacheService 缓存服务（Redis）
+     * @param pollInterval 轮询间隔（默认1秒）
      */
     WebSocketMetricsHandler(std::shared_ptr<WebSocketManager> wsManager, 
-                           std::shared_ptr<base::ICacheService> cacheService);
+                           std::shared_ptr<base::ICacheService> cacheService,
+                           std::chrono::milliseconds pollInterval = std::chrono::milliseconds(1000));
     
     /**
      * @brief 析构函数
@@ -62,6 +64,7 @@ public:
 private:
     std::shared_ptr<WebSocketManager> wsManager_;
     std::shared_ptr<base::ICacheService> cacheService_;
+    std::chrono::milliseconds pollInterval_;
     std::atomic<bool> running_{false};
     std::thread subscribeThread_;
     

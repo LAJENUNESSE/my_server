@@ -106,6 +106,7 @@ add_executable(my_server_tests
     tests/opentelemetry_integration_test.cpp # <-- 【Phase 6.3 OpenTelemetry测试】
     tests/websocket_test.cpp                 # <-- 【Phase 6.4 WebSocket测试】
     tests/phase7_metrics_test.cpp            # <-- 【Phase 7 实时监控测试】
+    tests/simple_realtime_test.cpp           # <-- 【Phase 7 简化实时测试】
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】
