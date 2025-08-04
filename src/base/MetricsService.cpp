@@ -74,8 +74,6 @@ std::string HistogramMetric::getPrometheusFormat(const std::string& name) const 
 // MetricsService Implementation
 // ============================================================================
 
-const size_t MetricsService::MAX_REQUEST_TIMESTAMPS = 3600;
-
 MetricsService::MetricsService() 
     : startTime_(std::chrono::steady_clock::now()) {
     // 初始化核心指标

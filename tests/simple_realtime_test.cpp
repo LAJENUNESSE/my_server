@@ -5,8 +5,52 @@
 #include <thread>
 #include <chrono>
 #include <atomic>
+#include <string>
+#include <vector>
+#include <curl/curl.h>
+#include <spdlog/spdlog.h>
+
 
 using namespace base;
+
+// Callback function to receive response data from libcurl
+size_t WriteCallback(void* contents, size_t size, size_t nmemb, std::string* userp) {
+    userp->append((char*)contents, size * nmemb);
+    return size * nmemb;
+}
+
+// HTTP GET test function, adapted for GTest
+bool httpGetRequest(const std::string& url) {
+    CURL* curl;
+    CURLcode res;
+    std::string response;
+
+    // It's good practice to initialize curl for each thread/call if used in parallel
+    curl = curl_easy_init();
+    if (curl) {
+        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L); // 5-second timeout
+
+        res = curl_easy_perform(curl);
+
+        long response_code;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response_code);
+
+        curl_easy_cleanup(curl);
+
+        if (res == CURLE_OK && response_code == 200) {
+            spdlog::info("HTTP GET SUCCESS: {} (Code: {})", url, response_code);
+            return true;
+        } else {
+            spdlog::error("HTTP GET FAILED: {} (Code: {}, CurlError: {})", url, response_code, curl_easy_strerror(res));
+            return false;
+        }
+    }
+    return false;
+}
+
 
 class SimpleRealtimeTest : public ::testing::Test {
 protected:
@@ -271,4 +315,33 @@ TEST_F(SimpleRealtimeTest, CompleteDataPipelineSimulation) {
     // 输出部分JSON数据供查看
     std::cout << "\n实时监控数据示例:" << std::endl;
     std::cout << dashboardData.dump(2) << std::endl;
+}
+
+// =================================================================================
+// MIGRATED FROM simple_http_test.cpp
+// =================================================================================
+// This test requires the main server `my_server_app` to be running.
+// It acts as a basic integration test.
+TEST_F(SimpleRealtimeTest, HttpIntegration_BasicEndpointChecks) {
+    std::cout << "\n=== HTTP集成测试: 基础端点检查 ===" << std::endl;
+
+    // Initialize libcurl globally for the test suite
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+
+    const std::string baseUrl = "http://localhost:9999";
+
+    std::vector<std::string> endpoints = {
+        "/",
+        "/index.html",
+        "/health", // This endpoint exists in the C++ code
+        "/ready"  // This endpoint also exists
+    };
+
+    for (const auto& endpoint : endpoints) {
+        std::string fullUrl = baseUrl + endpoint;
+        ASSERT_TRUE(httpGetRequest(fullUrl)) << "Failed to fetch endpoint: " << endpoint;
+    }
+
+    curl_global_cleanup();
+    std::cout << "✅ HTTP集成测试通过" << std::endl;
 }

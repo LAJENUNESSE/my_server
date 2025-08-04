@@ -92,17 +92,62 @@
 
         <section class="control-panel">
             <div class="diagnostic-card">
-                <h3>🎛️ 控制面板</h3>
-                <p>批量测试和结果管理</p>
+                <h3>🎛️ 综合控制面板</h3>
+                <p>批量测试、结果管理和数据模拟</p>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                    <button class="test-button" id="run-all-tests">运行所有测试</button>
-                    <button class="test-button danger" id="clear-results">清除结果</button>
+                    <button class="test-button" id="run-all-tests">运行所有连接测试</button>
+                    <button class="test-button danger" id="clear-results">清除测试结果</button>
                 </div>
                 
-                <h4>📋 测试时间线</h4>
+                <h4>📋 事件时间线</h4>
                 <div class="timeline" id="timeline">
                     <!-- 时间线条目将动态添加 -->
                 </div>
+            </div>
+        </section>
+
+        <section class="test-controls" aria-label="数据模拟控制面板">
+            <div class="diagnostic-card">
+                <h2>📊 仪表盘数据模拟器</h2>
+                <p>向下方嵌入的仪表盘页面发送模拟的实时数据。</p>
+
+                <div class="button-group" role="group" aria-label="数据模拟操作按钮">
+                    <button class="test-button" id="startSimulation">开始模拟</button>
+                    <button class="test-button" id="stopSimulation">停止模拟</button>
+                    <button class="test-button success" id="simulateSuccess">模拟成功</button>
+                    <button class="test-button warning" id="simulateClientError">模拟4xx错误</button>
+                    <button class="test-button danger" id="simulateServerError">模拟5xx错误</button>
+                    <button class="test-button" id="simulateHighLoad">模拟高负载</button>
+                    <button class="test-button" id="resetData">重置数据</button>
+                </div>
+
+                <div class="statistics" aria-label="模拟统计信息">
+                    <div class="stat-item">
+                        <span class="stat-label">总请求数:</span>
+                        <span class="stat-value" id="totalRequests">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">模拟次数:</span>
+                        <span class="stat-value" id="totalSimulations">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">成功请求:</span>
+                        <span class="stat-value" id="successRequests">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">错误请求:</span>
+                        <span class="stat-value" id="errorRequests">0</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="dashboard-section" aria-label="实时监控仪表盘">
+            <h2>📈 实时监控仪表盘 (嵌入)</h2>
+             <div class="iframe-container">
+                <iframe id="dashboard-iframe" src="dashboard.html?mode=test" title="实时监控仪表盘"
+                    sandbox="allow-scripts allow-same-origin allow-forms">
+                </iframe>
             </div>
         </section>
     </div>

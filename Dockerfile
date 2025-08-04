@@ -21,6 +21,8 @@ RUN apt-get update && apt-get install -y \
     unzip \
     tar \
     ca-certificates \
+    bison \
+    flex \
     && rm -rf /var/lib/apt/lists/*
 
 # 安装vcpkg包管理器
