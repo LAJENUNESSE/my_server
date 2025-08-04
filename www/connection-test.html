@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>仪表盘连接流程测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #001122;
+            color: #fff;
+        }
+
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+
+        .connecting {
+            background: #ffaa00;
+        }
+
+        .connected {
+            background: #00ff88;
+        }
+
+        .disconnected {
+            background: #ff4444;
+        }
+
+        #timeline {
+            font-family: monospace;
+            background: #000;
+            padding: 10px;
+            border-radius: 5px;
+        }
+
+        .timestamp {
+            color: #00ff88;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>🧪 仪表盘连接流程测试</h1>
+
+    <div id="current-status" class="status disconnected">
+        未开始测试
+    </div>
+
+    <h3>连接时间线:</h3>
+    <div id="timeline"></div>
+
+    <h3>预期流程:</h3>
+    <ol>
+        <li>立即尝试连接到 ws://localhost:9999/ws</li>
+        <li>5秒后连接超时，开始第一次重连</li>
+        <li>再5秒后第二次重连</li>
+        <li>再5秒后第三次重连</li>
+        <li>最后失败后切换到"前端测试模式"（总共约15秒）</li>
+    </ol>
+
+    <button onclick="startTest()">开始测试</button>
+    <button onclick="clearLog()">清空日志</button>
+
+    <script>
+        let startTime;
+        let testWs;
+        let reconnectAttempts = 0;
+        const maxReconnectAttempts = 3;
+        const connectionTimeout = 5000;
+        const reconnectDelay = 1000;
+
+        function log(message, type = 'info') {
+            const timeline = document.getElementById('timeline');
+            const now = Date.now();
+            const elapsed = startTime ? ((now - startTime) / 1000).toFixed(1) : '0.0';
+
+            const div = document.createElement('div');
+            div.innerHTML = `<span class="timestamp">[${elapsed}s]</span> ${message}`;
+            timeline.appendChild(div);
+            timeline.scrollTop = timeline.scrollHeight;
+
+            console.log(`[${elapsed}s] ${message}`);
+        }
+
+        function updateStatus(status, message) {
+            const statusDiv = document.getElementById('current-status');
+            statusDiv.className = `status ${status}`;
+            statusDiv.textContent = message;
+        }
+
+        function connect() {
+            const wsUrl = 'ws://localhost:9999/ws';
+            log(`🔗 尝试连接到: ${wsUrl}`);
+            updateStatus('connecting', '正在连接...');
+
+            try {
+                testWs = new WebSocket(wsUrl);
+
+                // 设置连接超时
+                const connectionTimer = setTimeout(() => {
+                    if (testWs.readyState === WebSocket.CONNECTING) {
+                        log('⏰ WebSocket连接超时');
+                        testWs.close();
+                        updateStatus('disconnected', '连接超时');
+                        scheduleReconnect();
+                    }
+                }, connectionTimeout);
+
+                testWs.onopen = () => {
+                    clearTimeout(connectionTimer);
+                    log('✅ WebSocket已连接');
+                    updateStatus('connected', '已连接');
+                    reconnectAttempts = 0;
+                };
+
+                testWs.onclose = (event) => {
+                    clearTimeout(connectionTimer);
+                    log(`❌ WebSocket已关闭: code=${event.code}, reason=${event.reason}`);
+                    updateStatus('disconnected', '连接已断开');
+                    scheduleReconnect();
+                };
+
+                testWs.onerror = (error) => {
+                    log('⚠️ WebSocket错误: ' + error);
+                    updateStatus('disconnected', '连接错误');
+                };
+
+            } catch (error) {
+                log('❌ WebSocket连接失败: ' + error);
+                updateStatus('disconnected', '连接失败');
+                scheduleReconnect();
+            }
+        }
+
+        function scheduleReconnect() {
+            if (reconnectAttempts < maxReconnectAttempts) {
+                reconnectAttempts++;
+                log(`🔄 计划重连... (尝试 ${reconnectAttempts}/${maxReconnectAttempts})`);
+
+                setTimeout(() => {
+                    connect();
+                }, reconnectDelay);
+
+                updateStatus('connecting', `重连中... (${reconnectAttempts}/${maxReconnectAttempts})`);
+            } else {
+                log('🧪 WebSocket连接失败，切换到测试模式');
+                updateStatus('connected', '前端测试模式 - 等待数据');
+
+                // 模拟测试模式设置
+                log('📊 设置测试数据监听器');
+                log('📤 通知父页面准备就绪');
+                log('🎯 显示初始测试数据');
+                log('✨ 测试模式激活完成!');
+            }
+        }
+
+        function startTest() {
+            startTime = Date.now();
+            reconnectAttempts = 0;
+            clearLog();
+            log('🚀 开始连接测试');
+            connect();
+        }
+
+        function clearLog() {
+            document.getElementById('timeline').innerHTML = '';
+        }
+    </script>
+</body>
+
+</html>
