@@ -23,6 +23,19 @@
 - **CI/CD管道**：GitHub Actions自动化构建、测试、发布
 - **多平台支持**：Linux AMD64/ARM64架构
 
+## 📂 项目结构
+
+项目经过重构，遵循清晰、自解释的目录结构：
+
+- **`/src`**: 核心源代码，包含所有生产环境的C++业务逻辑。
+- **`/www`**: 前端文件，包括HTML, CSS, 和 JavaScript。
+  - **`/www/diagnostic-tools.html`**: **唯一的**前端诊断和测试入口。
+- **`/tests`**: 后端 GTest 单元测试和集成测试。
+- **`/examples`**: 可独立编译和运行的C++代码示例，用于演示特定功能。
+- **`/docs`**: 项目文档。
+  - **`/docs/archive`**: 存放过时或历史性的报告和文档。
+- **`CMakeLists.txt`**: 项目的主构建文件。
+
 ## 🚀 快速开始
 
 ### 前置要求
@@ -172,19 +185,35 @@ router.addRoute(HttpRequest::kGet, "/api/data",
     middleware->wrapHandler(dataHandler));
 ```
 
-## 🧪 测试
+## 🧪 测试与诊断
+
+本项目的测试策略已经过简化和统一。
+
+### 后端单元/集成测试
+所有后端的C++测试都已整合到 **`my_server_tests`** 可执行文件中，使用Google Test框架。
 
 ```bash
-# 运行所有测试
-make test
+# 1. 构建项目
+mkdir -p build && cd build
+cmake ..
+make
 
-# 运行特定测试套件
-./my_server_tests --gtest_filter="MetricsService*"
+# 2. 运行所有测试
+./my_server_tests
 
-# 生成测试覆盖率报告
-cmake -DENABLE_COVERAGE=ON ..
-make coverage
+# 3. 运行特定测试套件 (例如，所有与Metrics相关的测试)
+./my_server_tests --gtest_filter="*Metrics*"
 ```
+该测试套件包含单元测试以及需要实时服务器运行的集成测试（例如HTTP端点检查）。
+
+### 前端与连接诊断
+所有前端功能、服务器连接和数据模拟测试都集中在 **`diagnostic-tools.html`** 页面。
+
+- **访问方式**: 启动 `my_server_app` 后，在浏览器中打开 `http://localhost:9999/diagnostic-tools.html`。
+- **功能**:
+  - 测试HTTP和WebSocket连接。
+  - 检查健康端点 (`/health`, `/ready`)。
+  - 向仪表盘 **`dashboard.html`** 发送模拟数据，以验证前端UI。
 
 ## 📊 监控和运维
 

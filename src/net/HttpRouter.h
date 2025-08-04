@@ -16,6 +16,11 @@ public:
         routes_[method][path] = cb;
     }
 
+    // 设置通配符处理器
+    void setWildcardHandler(const HttpCallback& cb) {
+        wildcard_handler_ = cb;
+    }
+
     // 处理路由
     void route(const HttpRequest& req, HttpResponse* resp) {
         auto method_it = routes_.find(req.method());
@@ -23,12 +28,19 @@ public:
             auto& path_map = method_it->second;
             auto path_it = path_map.find(req.path());
             if (path_it != path_map.end()) {
-                // 找到了匹配的处理函数，执行它
+                // 找到了精确匹配
                 path_it->second(req, resp);
                 return;
             }
         }
-        // 如果没有找到任何匹配的路由，则调用默认的 404 处理函数
+
+        // 如果没有精确匹配，检查通配符处理器
+        if (wildcard_handler_) {
+            wildcard_handler_(req, resp);
+            return;
+        }
+
+        // 如果都没有，则调用默认的 404 处理函数
         notFoundHandler(req, resp);
     }
 

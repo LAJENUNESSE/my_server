@@ -1,6 +1,6 @@
 # 【终极绝招】在项目最开始就引入 vcpkg 工具链
 # 这一行必须在 project() 命令之前
-set(CMAKE_TOOLCHAIN_FILE /home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake)
+# # # # set(CMAKE_TOOLCHAIN_FILE /home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake)
 
 cmake_minimum_required(VERSION 3.20)
 project(my_server CXX)
@@ -164,6 +164,7 @@ target_link_libraries(my_server_tests PRIVATE
     opentelemetry-cpp::otlp_http_exporter
     opentelemetry-cpp::zipkin_trace_exporter
     uuid  # WebSocket需要UUID生成
+    CURL::libcurl # <-- 新增，为集成测试提供HTTP客户端能力
 )
 
 include(GoogleTest)
@@ -181,19 +182,6 @@ target_include_directories(baseline_test PRIVATE
 )
 
 target_link_libraries(baseline_test PRIVATE 
-    spdlog::spdlog
-    nlohmann_json::nlohmann_json
-    CURL::libcurl
-)
-
-# 简单HTTP测试
-add_executable(simple_http_test
-    tests/simple_http_test.cpp
-)
-
-target_include_directories(simple_http_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-
-target_link_libraries(simple_http_test PRIVATE 
     spdlog::spdlog
     nlohmann_json::nlohmann_json
     CURL::libcurl

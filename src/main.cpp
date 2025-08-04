@@ -253,6 +253,49 @@ createConnectionCallback(std::shared_ptr<base::MetricsService> metricsService) {
 // Route Setup
 // =================================================================
 
+// MIME 类型映射
+std::string getMimeType(const std::string& path) {
+    if (path.ends_with(".html")) return "text/html; charset=utf-8";
+    if (path.ends_with(".css")) return "text/css";
+    if (path.ends_with(".js")) return "application/javascript";
+    if (path.ends_with(".png")) return "image/png";
+    if (path.ends_with(".jpg")) return "image/jpeg";
+    if (path.ends_with(".svg")) return "image/svg+xml";
+    return "application/octet-stream";
+}
+
+// 静态文件服务处理器
+void serveStaticFile(const std::string& webRoot, const HttpRequest& req, HttpResponse* resp) {
+    std::string path = req.path();
+    if (path == "/") {
+        path = "/index.html";
+    }
+
+    std::string fullPath = webRoot + path;
+
+    // 安全检查，防止目录遍历
+    if (fullPath.find("..") != std::string::npos) {
+        resp->setStatusCode(HttpResponse::k400BadRequest);
+        resp->setBody("400 Bad Request: Directory traversal attempt detected.");
+        return;
+    }
+
+    std::ifstream file(fullPath, std::ios::in | std::ios::binary);
+    if (file) {
+        std::ostringstream contents;
+        contents << file.rdbuf();
+        file.close();
+
+        resp->setStatusCode(HttpResponse::k200Ok);
+        resp->setContentType(getMimeType(fullPath));
+        resp->setBody(contents.str());
+    } else {
+        resp->setStatusCode(HttpResponse::k404NotFound);
+        resp->setBody("404 Not Found");
+    }
+}
+
+
 /**
  * @brief 配置HTTP路由
  * @param router HTTP路由器
@@ -267,7 +310,7 @@ void setupRoutes(HttpRouter& router,
     auto healthCheckService = serviceContainer->getService<base::HealthCheckService>();
     auto securityMiddleware = serviceContainer->getService<base::SecurityMiddleware>();
     
-    // 健康检查端点 - 不需要指标包装，因为这些是基础设施端点
+    // 健康检查端点
     router.addRoute(HttpRequest::kGet, "/health", 
         [healthCheckService](const HttpRequest& req, HttpResponse* resp) {
             healthCheckService->handleHealthCheck(req, resp);
@@ -278,64 +321,95 @@ void setupRoutes(HttpRouter& router,
             healthCheckService->handleReadinessCheck(req, resp);
         });
     
-    // 业务端点 - 使用压缩+指标中间件组合 (Phase 6新增压缩功能)
-    router.addRoute(HttpRequest::kGet, "/", 
-        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
-            [appService](const HttpRequest& req, HttpResponse* resp) {
-                appService->handleHomepage(req, resp);
-            }));
-    
-    // Phase 7: 实时监控仪表盘静态页面
-    router.addRoute(HttpRequest::kGet, "/dashboard", 
-        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
-            [](const HttpRequest& req, HttpResponse* resp) {
-                resp->setStatusCode(HttpResponse::k200Ok);
-                resp->setStatusMessage("OK");
-                resp->setContentType("text/html; charset=utf-8");
-                
-                // 使用安全的静态文件处理器，防止目录遍历攻击
-                std::string requestedPath = "dashboard.html";
-                if (requestedPath.find("..") != std::string::npos || requestedPath.find('/') != std::string::npos) {
-                    resp->setStatusCode(HttpResponse::k400BadRequest);
-                    resp->setStatusMessage("Bad Request");
-                    resp->setBody("<h1>400 - Invalid file path</h1>");
-                } else {
-                    std::string fullPath = "www/" + requestedPath;
-                    // 推荐：使用专门的静态文件服务类
-                    // StaticFileHandler::serve(fullPath, resp);
-                    std::ifstream file(fullPath);
-                    if (file.is_open()) {
-                        std::string content((std::istreambuf_iterator<char>(file)),
-                                            std::istreambuf_iterator<char>());
-                        resp->setBody(content);
-                    } else {
-                        resp->setStatusCode(HttpResponse::k404NotFound);
-                        resp->setStatusMessage("Not Found");
-                        resp->setBody("<h1>404 - Dashboard not found</h1>");
-                    }
-                }
-            }));
-    
-    // Removed duplicate GET /hello route registration to prevent routing conflicts
-    
-    // POST版本的hello端点，用于性能测试
-    router.addRoute(HttpRequest::kPost, "/hello", 
-        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
-            [appService](const HttpRequest& req, HttpResponse* resp) {
-                appService->handleHello(req, resp);
-            }));
-    
+    // API 端点
     router.addRoute(HttpRequest::kPost, "/api/login", 
         wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
             [appService](const HttpRequest& req, HttpResponse* resp) {
                 appService->handleLogin(req, resp);
             }));
-    
-    // 指标端点 - 不需要包装，因为它就是输出指标的
+
     router.addRoute(HttpRequest::kGet, "/metrics", 
         [appService](const HttpRequest& req, HttpResponse* resp) {
             appService->handleMetrics(req, resp);
         });
+
+    // 安全 API 端点
+    router.addRoute(HttpRequest::kPost, "/api/auth/login",
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createLoginHandler()));
+
+    router.addRoute(HttpRequest::kPost, "/api/auth/logout",
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createLogoutHandler()));
+
+    router.addRoute(HttpRequest::kPost, "/api/auth/refresh",
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createRefreshHandler()));
+
+    router.addRoute(HttpRequest::kPost, "/api/auth/api-keys",
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createApiKeyGenerateHandler()));
+
+    router.addRoute(HttpRequest::kGet, "/api/auth/api-keys",
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createApiKeyListHandler()));
+
+    router.addRoute(HttpRequest::kDelete, "/api/auth/api-keys",
+        wrapSecurityWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            securityMiddleware->createApiKeyRevokeHandler()));
+
+    router.addRoute(HttpRequest::kGet, "/api/protected/profile",
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            adaptSecurityHandler(
+                securityMiddleware->wrapHandlerWithRole(
+                    [](const HttpRequest& req, HttpResponse& resp) {
+                        nlohmann::json response = {
+                            {"status", "success"},
+                            {"message", "这是一个受保护的端点"},
+                            {"user_info", "从JWT令牌中提取的用户信息"},
+                            {"timestamp", std::time(nullptr)}
+                        };
+                        resp.setStatusCode(HttpResponse::k200Ok);
+                        resp.addHeader("Content-Type", "application/json");
+                        resp.setBody(response.dump());
+                    },
+                    base::UserRole::User
+                )
+            )
+        ));
+
+    router.addRoute(HttpRequest::kGet, "/api/admin/stats",
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            adaptSecurityHandler(
+                securityMiddleware->wrapHandlerWithRole(
+                    [](const HttpRequest& req, HttpResponse& resp) {
+                        nlohmann::json response = {
+                            {"status", "success"},
+                            {"message", "管理员统计信息"},
+                            {"stats", {
+                                {"total_users", 100},
+                                {"active_sessions", 25},
+                                {"api_calls_today", 5000}
+                            }},
+                            {"timestamp", std::time(nullptr)}
+                        };
+                        resp.setStatusCode(HttpResponse::k200Ok);
+                        resp.addHeader("Content-Type", "application/json");
+                        resp.setBody(response.dump());
+                    },
+                    base::UserRole::Admin
+                )
+            )
+        ));
+
+    // 静态文件通配符路由 (必须在所有其他精确路由之后)
+    router.setWildcardHandler(
+        wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
+            [](const HttpRequest& req, HttpResponse* resp) {
+                serveStaticFile("www", req, resp);
+            }
+        )
+    );
     
     // =================================================================
     // Phase 5: Security API Endpoints (JWT Authentication)

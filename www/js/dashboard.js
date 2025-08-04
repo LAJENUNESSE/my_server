@@ -293,6 +293,9 @@ class DashboardWebSocket {
      * 安排重连
      */
     scheduleReconnect() {
+        // 如果在测试模式下，则不进行重连
+        if (this.ws === null) return;
+
         if (this.reconnectAttempts < this.maxReconnectAttempts) {
             this.reconnectAttempts++;
             console.log(`${this.reconnectDelay}ms后重连 (尝试 ${this.reconnectAttempts})`);
@@ -304,56 +307,9 @@ class DashboardWebSocket {
             this.updateStatus('connecting',
                 `重连中... (${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
         } else {
-            console.log('WebSocket连接失败，自动切换到测试模式');
-            this.updateStatus('connected', '前端测试模式 - 等待数据');
-
-            // 自动切换到测试模式
-            TestDataHandler.setupTestMode();
-            TestDataHandler.notifyParentReady();
-
-            // 显示初始的占位数据
-            this.showInitialTestData();
+            console.log('WebSocket连接失败，已达到最大重连次数。');
+            this.updateStatus('disconnected', '连接失败，已停止重连');
         }
-    }
-
-    /**
-     * 显示初始测试数据
-     */
-    showInitialTestData() {
-        const initialData = {
-            timestamp: Date.now(),
-            server_info: {
-                name: "my_server",
-                version: "3.0.0",
-                build: "Phase7-RealTimeMonitoring",
-                uptime_seconds: 0
-            },
-            http_metrics: {
-                total_requests: 0,
-                active_connections: 0,
-                average_response_time_ms: 0,
-                requests_per_second: 0,
-                status_codes: {
-                    "2xx_success": 0,
-                    "4xx_client_error": 0,
-                    "5xx_server_error": 0
-                },
-                endpoints: []
-            },
-            system_metrics: {
-                memory_usage_mb: 8.125,
-                cpu_usage_percent: 5.2
-            },
-            websocket_metrics: {
-                active_connections: 0,
-                messages_sent: 0,
-                messages_received: 0
-            }
-        };
-
-        this.updateMetrics(initialData);
-        this.updateRawData(initialData);
-        this.updateTimestamp();
     }
 }
 
@@ -361,24 +317,22 @@ class DashboardWebSocket {
  * 测试数据处理器 - 用于前端测试模式
  */
 class TestDataHandler {
-    static setupTestMode() {
-        // 监听来自父页面的测试数据（用于前端测试）
-        window.addEventListener('message', (event) => {
-            if (event.data && event.data.type === 'websocket-data') {
-                // 模拟WebSocket数据接收
-                const dashboard = window.dashboardInstance;
-                if (dashboard) {
-                    dashboard.updateMetrics(event.data.data);
-                    dashboard.updateRawData(event.data.data);
-                    dashboard.updateTimestamp();
-                    dashboard.updateStatus('connected', '测试模式 - 已连接');
-                }
-            }
-        });
+    constructor(dashboardInstance) {
+        this.dashboard = dashboardInstance;
     }
 
-    static notifyParentReady() {
-        // 通知父页面dashboard已准备就绪
+    setupTestMode() {
+        // 监听来自父页面的测试数据
+        window.addEventListener('message', (event) => {
+            if (event.data && event.data.type === 'websocket-data') {
+                this.dashboard.updateMetrics(event.data.data);
+                this.dashboard.updateRawData(event.data.data);
+                this.dashboard.updateTimestamp();
+                this.dashboard.updateStatus('connected', '测试模式 - 已连接');
+            }
+        });
+
+        // 通知父页面准备就绪
         if (window.parent !== window) {
             window.parent.postMessage({ type: 'dashboard-ready' }, '*');
         }
@@ -390,16 +344,25 @@ class TestDataHandler {
  */
 class DashboardInitializer {
     static init() {
-        // 页面加载完成后初始化
         document.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const isTestMode = urlParams.get('mode') === 'test';
+
             // 创建仪表盘实例
             window.dashboardInstance = new DashboardWebSocket();
 
-            // 设置测试模式
-            TestDataHandler.setupTestMode();
-
-            // 通知父页面准备就绪
-            TestDataHandler.notifyParentReady();
+            if (isTestMode) {
+                console.log('仪表盘以"测试模式"运行');
+                // 在测试模式下，我们不主动连接WebSocket，而是监听父页面的消息
+                window.dashboardInstance.ws = null; // 阻止任何WebSocket活动
+                const testHandler = new TestDataHandler(window.dashboardInstance);
+                testHandler.setupTestMode();
+                window.dashboardInstance.updateStatus('connected', '测试模式 - 等待数据');
+            } else {
+                console.log('仪表盘以"生产模式"运行');
+                // 在生产模式下，正常启动WebSocket连接
+                window.dashboardInstance.connect();
+            }
 
             console.log('Phase 7 实时监控仪表盘已初始化');
         });
