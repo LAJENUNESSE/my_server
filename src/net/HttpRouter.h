@@ -54,4 +54,7 @@ private:
 
     // 存储路由规则的嵌套 map: [Method -> [Path -> Callback]]
     std::map<HttpRequest::Method, std::map<std::string, HttpCallback>> routes_;
+    
+    // 通配符处理器
+    HttpCallback wildcard_handler_;
 };
