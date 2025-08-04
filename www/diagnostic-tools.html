@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="系统连接诊断工具 - 测试各项服务连接状态">
+    <meta name="author" content="LAJENUNESSE">
+    <title>系统连接诊断工具 - My C++ Server</title>
+    
+    <!-- 外部CSS样式表 -->
+    <link rel="stylesheet" href="css/diagnostic.css">
+    
+    <!-- 预加载关键字体 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="container">
+        <div class="nav-back">
+            <a href="/">← 返回主页</a>
+        </div>
+
+        <header class="header">
+            <h1>🔧 系统连接诊断工具</h1>
+            <p>全面测试服务器各项功能和连接状态</p>
+        </header>
+
+        <section class="diagnostic-grid">
+            <!-- HTTP服务器测试 -->
+            <div class="diagnostic-card">
+                <h3>🌐 HTTP服务器连接</h3>
+                <p>测试HTTP服务器是否正常响应请求</p>
+                <div class="status-indicator idle" id="test-http-server-status">
+                    <span class="icon">⚪</span>
+                    <span>待测试</span>
+                </div>
+                <button class="test-button" id="test-http-server">开始测试</button>
+                <div class="test-result" id="result-http-server"></div>
+            </div>
+
+            <!-- WebSocket连接测试 -->
+            <div class="diagnostic-card">
+                <h3>🔌 WebSocket连接</h3>
+                <p>测试WebSocket服务器连接能力</p>
+                <div class="status-indicator idle" id="test-websocket-status">
+                    <span class="icon">⚪</span>
+                    <span>待测试</span>
+                </div>
+                <button class="test-button warning" id="test-websocket">开始测试</button>
+                <div class="test-result" id="result-websocket"></div>
+            </div>
+
+            <!-- 健康检查端点测试 -->
+            <div class="diagnostic-card">
+                <h3>💚 健康检查端点</h3>
+                <p>测试/health和/ready端点响应</p>
+                <div class="status-indicator idle" id="test-health-check-status">
+                    <span class="icon">⚪</span>
+                    <span>待测试</span>
+                </div>
+                <button class="test-button success" id="test-health-check">开始测试</button>
+                <div class="test-result" id="result-health-check"></div>
+            </div>
+
+            <!-- 静态资源加载测试 -->
+            <div class="diagnostic-card">
+                <h3>📦 静态资源加载</h3>
+                <p>测试CSS、JS等静态资源加载</p>
+                <div class="status-indicator idle" id="test-static-resources-status">
+                    <span class="icon">⚪</span>
+                    <span>待测试</span>
+                </div>
+                <button class="test-button" id="test-static-resources">开始测试</button>
+                <div class="test-result" id="result-static-resources"></div>
+            </div>
+
+            <!-- 页面功能测试 -->
+            <div class="diagnostic-card">
+                <h3>🔍 页面功能测试</h3>
+                <p>测试各个页面是否能正常加载</p>
+                <div class="status-indicator idle" id="test-page-functionality-status">
+                    <span class="icon">⚪</span>
+                    <span>待测试</span>
+                </div>
+                <button class="test-button" id="test-page-functionality">开始测试</button>
+                <div class="test-result" id="result-page-functionality"></div>
+            </div>
+        </section>
+
+        <section class="control-panel">
+            <div class="diagnostic-card">
+                <h3>🎛️ 控制面板</h3>
+                <p>批量测试和结果管理</p>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button class="test-button" id="run-all-tests">运行所有测试</button>
+                    <button class="test-button danger" id="clear-results">清除结果</button>
+                </div>
+                
+                <h4>📋 测试时间线</h4>
+                <div class="timeline" id="timeline">
+                    <!-- 时间线条目将动态添加 -->
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- 外部JavaScript文件 -->
+    <script src="js/diagnostic.js"></script>
+</body>
+
+</html>
