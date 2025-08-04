@@ -255,8 +255,13 @@ body {
 
 /* 加载动画 */
 @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
 }
 
 .loading {
@@ -285,16 +290,16 @@ body {
     body {
         padding: 15px;
     }
-    
+
     .header h1 {
         font-size: 2rem;
     }
-    
+
     .diagnostic-grid {
         grid-template-columns: 1fr;
         gap: 15px;
     }
-    
+
     .diagnostic-card {
         padding: 15px;
     }
@@ -304,11 +309,11 @@ body {
     .header h1 {
         font-size: 1.5rem;
     }
-    
+
     .diagnostic-card {
         padding: 12px;
     }
-    
+
     .test-button {
         padding: 10px;
         font-size: 0.9rem;
@@ -329,7 +334,7 @@ body {
     .diagnostic-card {
         border-width: 2px;
     }
-    
+
     .test-button {
         border: 2px solid currentColor;
     }

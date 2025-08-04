@@ -18,7 +18,7 @@ class DiagnosticManager {
         this.setupTests();
         this.bindEvents();
         this.updateUI();
-        
+
         console.log('诊断工具已初始化');
     }
 
@@ -33,19 +33,19 @@ class DiagnosticManager {
             icon: '🌐',
             async run() {
                 const startTime = Date.now();
-                
+
                 try {
                     const response = await fetch('/', {
                         method: 'HEAD',
                         cache: 'no-cache'
                     });
-                    
+
                     const duration = Date.now() - startTime;
-                    
+
                     return {
                         success: response.ok,
-                        message: response.ok 
-                            ? `HTTP服务器响应正常 (${duration}ms)` 
+                        message: response.ok
+                            ? `HTTP服务器响应正常 (${duration}ms)`
                             : `HTTP响应错误: ${response.status}`,
                         details: {
                             status: response.status,
@@ -73,16 +73,16 @@ class DiagnosticManager {
                 return new Promise((resolve) => {
                     const startTime = Date.now();
                     const wsUrl = `ws://${window.location.hostname}:9999/ws`;
-                    
+
                     try {
                         const ws = new WebSocket(wsUrl);
-                        
+
                         const timeout = setTimeout(() => {
                             ws.close();
                             resolve({
                                 success: false,
                                 message: 'WebSocket连接超时 (5秒)',
-                                details: { 
+                                details: {
                                     url: wsUrl,
                                     duration: Date.now() - startTime,
                                     readyState: ws.readyState
@@ -94,7 +94,7 @@ class DiagnosticManager {
                             clearTimeout(timeout);
                             const duration = Date.now() - startTime;
                             ws.close();
-                            
+
                             resolve({
                                 success: true,
                                 message: `WebSocket连接成功 (${duration}ms)`,
@@ -153,18 +153,18 @@ class DiagnosticManager {
             async run() {
                 const endpoints = ['/health', '/ready'];
                 const results = {};
-                
+
                 for (const endpoint of endpoints) {
                     const startTime = Date.now();
-                    
+
                     try {
                         const response = await fetch(endpoint, {
                             cache: 'no-cache'
                         });
-                        
+
                         const duration = Date.now() - startTime;
                         const text = await response.text();
-                        
+
                         results[endpoint] = {
                             success: response.ok,
                             status: response.status,
@@ -179,13 +179,13 @@ class DiagnosticManager {
                         };
                     }
                 }
-                
+
                 const allSuccess = Object.values(results).every(r => r.success);
-                
+
                 return {
                     success: allSuccess,
-                    message: allSuccess 
-                        ? '所有健康检查端点正常' 
+                    message: allSuccess
+                        ? '所有健康检查端点正常'
                         : '部分健康检查端点异常',
                     details: results
                 };
@@ -204,20 +204,20 @@ class DiagnosticManager {
                     '/js/dashboard.js',
                     '/js/test-frontend.js'
                 ];
-                
+
                 const results = {};
-                
+
                 for (const resource of resources) {
                     const startTime = Date.now();
-                    
+
                     try {
                         const response = await fetch(resource, {
                             method: 'HEAD',
                             cache: 'no-cache'
                         });
-                        
+
                         const duration = Date.now() - startTime;
-                        
+
                         results[resource] = {
                             success: response.ok,
                             status: response.status,
@@ -233,10 +233,10 @@ class DiagnosticManager {
                         };
                     }
                 }
-                
+
                 const successCount = Object.values(results).filter(r => r.success).length;
                 const totalCount = Object.keys(results).length;
-                
+
                 return {
                     success: successCount === totalCount,
                     message: `静态资源加载: ${successCount}/${totalCount} 成功`,
@@ -257,19 +257,19 @@ class DiagnosticManager {
                     '/test-frontend.html',
                     '/compression-test.html'
                 ];
-                
+
                 const results = {};
-                
+
                 for (const page of pages) {
                     const startTime = Date.now();
-                    
+
                     try {
                         const response = await fetch(page, {
                             cache: 'no-cache'
                         });
-                        
+
                         const duration = Date.now() - startTime;
-                        
+
                         results[page] = {
                             success: response.ok,
                             status: response.status,
@@ -284,10 +284,10 @@ class DiagnosticManager {
                         };
                     }
                 }
-                
+
                 const successCount = Object.values(results).filter(r => r.success).length;
                 const totalCount = Object.keys(results).length;
-                
+
                 return {
                     success: successCount === totalCount,
                     message: `页面加载: ${successCount}/${totalCount} 成功`,
@@ -327,7 +327,7 @@ class DiagnosticManager {
      */
     async runSingleTest(testId) {
         if (this.isRunning) return;
-        
+
         const test = this.tests.get(testId);
         if (!test) return;
 
@@ -337,10 +337,10 @@ class DiagnosticManager {
         try {
             const result = await test.run();
             this.results.set(testId, result);
-            
+
             this.setTestStatus(testId, result.success ? 'success' : 'error');
             this.showTestResult(testId, result);
-            
+
             this.logMessage(`测试完成: ${test.name} - ${result.success ? '成功' : '失败'}`);
         } catch (error) {
             const result = {
@@ -348,11 +348,11 @@ class DiagnosticManager {
                 message: `测试执行异常: ${error.message}`,
                 details: { error: error.toString() }
             };
-            
+
             this.results.set(testId, result);
             this.setTestStatus(testId, 'error');
             this.showTestResult(testId, result);
-            
+
             this.logMessage(`测试异常: ${test.name} - ${error.message}`);
         }
     }
@@ -362,7 +362,7 @@ class DiagnosticManager {
      */
     async runAllTests() {
         if (this.isRunning) return;
-        
+
         this.isRunning = true;
         this.clearResults();
         this.logMessage('开始运行所有测试...');
@@ -385,21 +385,21 @@ class DiagnosticManager {
         const indicator = document.querySelector(`#test-${testId}-status`);
         if (indicator) {
             indicator.className = `status-indicator ${status}`;
-            
+
             const icons = {
                 idle: '⚪',
                 testing: '🔄',
                 success: '✅',
                 error: '❌'
             };
-            
+
             const messages = {
                 idle: '待测试',
                 testing: '测试中...',
                 success: '通过',
                 error: '失败'
             };
-            
+
             indicator.innerHTML = `
                 <span class="icon ${status === 'testing' ? 'loading' : ''}">${icons[status]}</span>
                 <span>${messages[status]}</span>
@@ -448,11 +448,11 @@ class DiagnosticManager {
      */
     clearResults() {
         this.results.clear();
-        
+
         // 重置所有状态指示器
         this.tests.forEach((_, testId) => {
             this.setTestStatus(testId, 'idle');
-            
+
             const resultDiv = document.getElementById(`result-${testId}`);
             if (resultDiv) {
                 resultDiv.className = 'test-result';
@@ -476,7 +476,7 @@ class DiagnosticManager {
         const total = this.tests.size;
         const passed = Array.from(this.results.values()).filter(r => r.success).length;
         const failed = total - passed;
-        
+
         this.logMessage(`测试摘要: 总计 ${total}, 通过 ${passed}, 失败 ${failed}`);
     }
 

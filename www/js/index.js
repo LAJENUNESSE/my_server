@@ -16,7 +16,7 @@ class IndexPageManager {
         this.setupAnimations();
         this.checkServerStatus();
         this.setupAccessibilityFeatures();
-        
+
         console.log('My C++ Server 主页已初始化');
     }
 
@@ -26,11 +26,11 @@ class IndexPageManager {
     setupNavigation() {
         // 为所有导航链接添加点击追踪
         const navLinks = document.querySelectorAll('.nav-link');
-        
+
         navLinks.forEach(link => {
             link.addEventListener('click', (e) => {
                 this.trackNavigation(link.textContent.trim(), link.href);
-                
+
                 // 添加点击动画效果
                 link.style.transform = 'scale(0.95)';
                 setTimeout(() => {
@@ -57,11 +57,11 @@ class IndexPageManager {
     setupAnimations() {
         // 延迟显示功能列表，创建渐进式加载效果
         const featureLists = document.querySelectorAll('.feature-list');
-        
+
         featureLists.forEach((list, index) => {
             list.style.opacity = '0';
             list.style.transform = 'translateY(20px)';
-            
+
             setTimeout(() => {
                 list.style.transition = 'all 0.6s ease-out';
                 list.style.opacity = '1';
@@ -75,7 +75,7 @@ class IndexPageManager {
             card.addEventListener('mouseenter', () => {
                 card.style.transform = 'translateY(-2px)';
             });
-            
+
             card.addEventListener('mouseleave', () => {
                 card.style.transform = 'translateY(0)';
             });
@@ -92,7 +92,7 @@ class IndexPageManager {
                 method: 'GET',
                 timeout: 5000
             });
-            
+
             if (response.ok) {
                 this.showServerStatus('online', '服务器运行正常');
             } else {
@@ -190,7 +190,7 @@ class IndexPageManager {
      */
     trackNavigation(linkText, url) {
         console.log(`导航点击: ${linkText} -> ${url}`);
-        
+
         // 这里可以添加分析代码，比如Google Analytics
         if (typeof gtag !== 'undefined') {
             gtag('event', 'navigation_click', {
@@ -206,7 +206,7 @@ class IndexPageManager {
     highlightCurrentPage() {
         const currentPath = window.location.pathname;
         const navLinks = document.querySelectorAll('.nav-link');
-        
+
         navLinks.forEach(link => {
             const linkPath = new URL(link.href).pathname;
             if (linkPath === currentPath || (currentPath === '/' && linkPath === '/')) {

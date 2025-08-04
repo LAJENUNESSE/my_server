@@ -128,7 +128,7 @@ main {
     border: 1px solid rgba(0, 102, 204, 0.1);
 }
 
-main > p {
+main>p {
     font-size: 1.1rem;
     margin-bottom: 25px;
     color: #495057;
@@ -205,19 +205,19 @@ footer a:hover {
     body {
         padding: 15px;
     }
-    
+
     header h1 {
         font-size: 2rem;
     }
-    
+
     .nav-links {
         grid-template-columns: 1fr;
     }
-    
+
     main {
         padding: 20px;
     }
-    
+
     .feature-list h3 {
         font-size: 1.2rem;
     }
@@ -227,16 +227,16 @@ footer a:hover {
     header h1 {
         font-size: 1.5rem;
     }
-    
+
     .nav-menu {
         padding: 15px;
     }
-    
+
     .nav-link {
         padding: 10px 15px;
         font-size: 0.9rem;
     }
-    
+
     main {
         padding: 15px;
     }
@@ -248,13 +248,15 @@ footer a:hover {
         opacity: 0;
         transform: translateY(20px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
     }
 }
 
-.nav-menu, main {
+.nav-menu,
+main {
     animation: fadeInUp 0.6s ease-out;
 }
 
@@ -272,8 +274,9 @@ footer a:hover {
     .nav-link {
         border: 2px solid currentColor;
     }
-    
-    .nav-menu, main {
+
+    .nav-menu,
+    main {
         border-width: 2px;
     }
 }
