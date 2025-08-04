@@ -575,7 +575,7 @@ class MockDataGenerator {
         this.setupMessageListener();
         this.updateStatus('数据模拟器已就绪', 'success');
         this.updateStatistics();
-         // 页面加载完成后发送初始数据
+        // 页面加载完成后发送初始数据
         setTimeout(() => {
             this.sendDataToDashboard(this.mockData);
         }, 1000);
@@ -840,7 +840,7 @@ class DiagnosticManager {
 
         console.log('诊断工具已初始化');
     }
-// ...
+    // ...
     /**
      * 绑定事件
      */
@@ -883,4 +883,4 @@ class DiagnosticManager {
             }
         });
     }
-// ...
+}
