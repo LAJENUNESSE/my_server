@@ -1,6 +1,6 @@
 # 【终极绝招】在项目最开始就引入 vcpkg 工具链
 # 这一行必须在 project() 命令之前
-# # # # set(CMAKE_TOOLCHAIN_FILE /home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake)
+set(CMAKE_TOOLCHAIN_FILE /home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake)
 
 cmake_minimum_required(VERSION 3.20)
 project(my_server CXX)
@@ -46,6 +46,7 @@ add_executable(my_server_app
     src/base/MetricsPublisher.cpp          # <-- 【Phase 7 实时监控新增】
     src/base/ChatWebSocketHandler.cpp      # <-- 【Phase 8 聊天功能新增】
     src/base/ChatMessageService.cpp        # <-- 【Phase 8 聊天功能新增】
+    src/base/GroupChatService.cpp          # <-- 【Phase 8 Week 3-4 群组聊天新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -110,6 +111,7 @@ add_executable(my_server_tests
     tests/phase7_metrics_test.cpp            # <-- 【Phase 7 实时监控测试】
     tests/simple_realtime_test.cpp           # <-- 【Phase 7 简化实时测试】
     tests/chat_message_test.cpp              # <-- 【Phase 8 聊天功能测试】
+    tests/group_chat_test.cpp                # <-- 【Phase 8 Week 3-4 群组聊天测试】
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】
@@ -132,6 +134,7 @@ add_executable(my_server_tests
     src/base/CpuAffinityOptimizer.cpp        # <-- 【Phase 6.4 性能优化新增】
     src/base/ChatWebSocketHandler.cpp        # <-- 【Phase 8 聊天功能新增】
     src/base/ChatMessageService.cpp          # <-- 【Phase 8 聊天功能新增】
+    src/base/GroupChatService.cpp            # <-- 【Phase 8 Week 3-4 群组聊天新增】
     src/net/InetAddress.cpp                  # <-- 【网络基础】
     src/net/Socket.cpp                       # <-- 【网络基础】
     src/net/Channel.cpp                      # <-- 【网络基础】
