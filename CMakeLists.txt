@@ -44,6 +44,8 @@ add_executable(my_server_app
     src/base/PerformanceManager.cpp        # <-- 【Phase 6.4 性能优化新增】
     src/base/CpuAffinityOptimizer.cpp      # <-- 【Phase 6.4 性能优化新增】
     src/base/MetricsPublisher.cpp          # <-- 【Phase 7 实时监控新增】
+    src/base/ChatWebSocketHandler.cpp      # <-- 【Phase 8 聊天功能新增】
+    src/base/ChatMessageService.cpp        # <-- 【Phase 8 聊天功能新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -107,6 +109,7 @@ add_executable(my_server_tests
     tests/websocket_test.cpp                 # <-- 【Phase 6.4 WebSocket测试】
     tests/phase7_metrics_test.cpp            # <-- 【Phase 7 实时监控测试】
     tests/simple_realtime_test.cpp           # <-- 【Phase 7 简化实时测试】
+    tests/chat_message_test.cpp              # <-- 【Phase 8 聊天功能测试】
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】
@@ -127,6 +130,8 @@ add_executable(my_server_tests
     src/base/EnhancedHttpTracingMiddleware.cpp    # <-- 【Phase 6.3 增强追踪新增】
     src/base/PerformanceManager.cpp          # <-- 【Phase 6.4 性能优化新增】
     src/base/CpuAffinityOptimizer.cpp        # <-- 【Phase 6.4 性能优化新增】
+    src/base/ChatWebSocketHandler.cpp        # <-- 【Phase 8 聊天功能新增】
+    src/base/ChatMessageService.cpp          # <-- 【Phase 8 聊天功能新增】
     src/net/InetAddress.cpp                  # <-- 【网络基础】
     src/net/Socket.cpp                       # <-- 【网络基础】
     src/net/Channel.cpp                      # <-- 【网络基础】
