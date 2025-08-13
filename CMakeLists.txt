@@ -111,7 +111,8 @@ add_executable(my_server_tests
     tests/phase7_metrics_test.cpp            # <-- 【Phase 7 实时监控测试】
     tests/simple_realtime_test.cpp           # <-- 【Phase 7 简化实时测试】
     tests/chat_message_test.cpp              # <-- 【Phase 8 聊天功能测试】
-    tests/group_chat_test.cpp                # <-- 【Phase 8 Week 3-4 群组聊天测试】
+    # Phase 8 Week 3-4: Group Chat Tests
+    tests/group_chat_simple_test.cpp
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】
