@@ -459,40 +459,8 @@ nlohmann::json executeQuery(const std::string& sql) override {
     
     return result;
 }
-        } else if (sql.find("SELECT COUNT(*) as count FROM chat_groups") != std::string::npos) {
-            result.push_back({{"count", static_cast<int>(groups_.size())}});
-        } else if (sql.find("SELECT COUNT(*) as count FROM chat_group_members") != std::string::npos) {
-            if (sql.find("WHERE group_id") != std::string::npos) {
-                // 特定群组的成员数量
-                int count = 0;
-                for (const auto& member : groupMembers_) {
-                    if (sql.find(member["group_id"].get<std::string>()) != std::string::npos) {
-                        count++;
-                    }
-                }
-                result.push_back({{"count", count}});
-            } else {
-                // 所有群组成员总数
-                result.push_back({{"count", static_cast<int>(groupMembers_.size())}});
-            }
-        } else if (sql.find("SELECT * FROM chat_groups WHERE is_public = true") != std::string::npos) {
-            // 搜索公开群组
-            for (const auto& group : groups_) {
-                if (group["is_public"].get<bool>()) {
-                    result.push_back(group);
-                }
-            }
-        } else if (sql.find("SELECT * FROM chat_messages") != std::string::npos) {
-            // 获取消息历史
-            for (const auto& message : messages_) {
-                result.push_back(message);
-            }
-        }
-        
-        return result;
-    }
-    
-    int executeUpdate(const std::string& sql) override {
+
+int executeUpdate(const std::string& sql) override {
         if (sql.find("INSERT INTO chat_groups") != std::string::npos) {
             // 模拟创建群组
             return 1;

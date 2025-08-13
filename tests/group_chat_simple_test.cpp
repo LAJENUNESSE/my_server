@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-#include "src/base/GroupChatService.h"
+#include "base/GroupChatService.h"
 #include <memory>
 #include <nlohmann/json.hpp>
 
