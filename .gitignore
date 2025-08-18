@@ -1,5 +1,6 @@
 # 构建产物
 build/
+debug_build/
 *.o
 *.a
 *.so
