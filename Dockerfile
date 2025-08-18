@@ -41,7 +41,7 @@ WORKDIR /app
 COPY vcpkg.json* CMakeLists.txt ./
 
 # 预安装依赖包（利用Docker缓存层）
-RUN vcpkg install nlohmann-json spdlog gtest
+RUN vcpkg install
 
 # 复制项目源代码
 COPY . .
