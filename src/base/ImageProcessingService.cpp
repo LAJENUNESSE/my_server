@@ -11,7 +11,7 @@
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image.h>
-#include <stb_image_resize.h>
+#include <stb_image_resize2.h>
 #include <stb_image_write.h>
 
 namespace base {
@@ -421,13 +421,25 @@ std::vector<unsigned char> ImageProcessingService::resizeImage(
 
     std::vector<unsigned char> resizedData(targetWidth * targetHeight * channels);
 
-    int result = stbir_resize_uint8(
+    // 将通道数转换为stbir_pixel_layout枚举
+    stbir_pixel_layout pixel_layout;
+    switch (channels) {
+        case 1: pixel_layout = STBIR_1CHANNEL; break;
+        case 2: pixel_layout = STBIR_2CHANNEL; break;
+        case 3: pixel_layout = STBIR_RGB; break;
+        case 4: pixel_layout = STBIR_RGBA; break;
+        default: 
+            spdlog::error("Unsupported channel count: {}", channels);
+            return {};
+    }
+
+    unsigned char* result = stbir_resize_uint8_linear(
         imageData, originalWidth, originalHeight, 0,
         resizedData.data(), targetWidth, targetHeight, 0,
-        channels
+        pixel_layout
     );
 
-    if (result == 0) {
+    if (result == NULL) {
         spdlog::error("Failed to resize image from {}x{} to {}x{}",
                       originalWidth, originalHeight, targetWidth, targetHeight);
         return {};
