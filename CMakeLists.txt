@@ -19,6 +19,7 @@ find_package(redis++ CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)
 find_package(opentelemetry-cpp CONFIG REQUIRED)
 find_package(CURL REQUIRED)
+find_package(Stb REQUIRED)
 
 # --- 主程序部分 ---
 add_executable(my_server_app
@@ -48,6 +49,8 @@ add_executable(my_server_app
     src/base/ChatMessageService.cpp        # <-- 【Phase 8 聊天功能新增】
     src/base/GroupChatService.cpp          # <-- 【Phase 8 Week 3-4 群组聊天新增】
     src/base/ChatSessionService.cpp        # <-- 【Phase 8 Week 5-6 会话管理新增】
+    src/base/FileTransferService.cpp       # <-- 【Phase 8 Week 7-8 文件传输新增】
+    src/base/ImageProcessingService.cpp    # <-- 【Phase 8 Week 9-10 图像处理新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -73,6 +76,7 @@ add_executable(my_server_app
 
 target_include_directories(my_server_app PRIVATE 
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${Stb_INCLUDE_DIR}
 )
 
 target_link_libraries(my_server_app PRIVATE 
@@ -118,6 +122,8 @@ add_executable(my_server_tests
     tests/chat_session_test.cpp
     # Phase 8 Week 7-8: File Transfer Tests
     tests/file_transfer_test.cpp
+    # Phase 8 Week 9-10: Image Processing Tests
+    tests/image_processing_test.cpp
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】
@@ -143,7 +149,7 @@ add_executable(my_server_tests
     src/base/GroupChatService.cpp            # <-- 【Phase 8 Week 3-4 群组聊天新增】
     src/base/ChatSessionService.cpp          # <-- 【Phase 8 Week 5-6 会话管理新增】
     src/base/FileTransferService.cpp         # <-- 【Phase 8 Week 7-8 文件传输新增】
-    src/base/FileTransferService.cpp         # <-- 【Phase 8 Week 7-8 文件传输新增】
+    src/base/ImageProcessingService.cpp      # <-- 【Phase 8 Week 9-10 图像处理新增】
     src/net/InetAddress.cpp                  # <-- 【网络基础】
     src/net/Socket.cpp                       # <-- 【网络基础】
     src/net/Channel.cpp                      # <-- 【网络基础】
@@ -161,7 +167,10 @@ add_executable(my_server_tests
     src/net/WebSocketConnection.cpp          # <-- 【Phase 6.4 WebSocket新增】
 )
 
-target_include_directories(my_server_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(my_server_tests PRIVATE 
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${Stb_INCLUDE_DIR}
+)
 
 target_link_libraries(my_server_tests PRIVATE 
     GTest::gtest 

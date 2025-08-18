@@ -3,6 +3,7 @@
 #include "DatabaseService.h"
 #include "ChatWebSocketHandler.h"
 #include "MetricsService.h"
+#include "ImageProcessingService.h"
 #include "StructuredLogger.h"
 #include <memory>
 #include <string>
@@ -134,7 +135,8 @@ public:
      */
     FileTransferService(std::shared_ptr<base::IDatabaseService> dbService,
                        std::shared_ptr<ChatWebSocketHandler> wsHandler,
-                       std::shared_ptr<base::MetricsService> metricsService);
+                       std::shared_ptr<base::MetricsService> metricsService,
+                       std::shared_ptr<base::ImageProcessingService> imageService = nullptr);
 
     /**
      * @brief 析构函数
@@ -298,6 +300,7 @@ private:
     std::shared_ptr<base::IDatabaseService> databaseService_;
     std::shared_ptr<ChatWebSocketHandler> webSocketHandler_;
     std::shared_ptr<base::MetricsService> metricsService_;
+    std::shared_ptr<base::ImageProcessingService> imageProcessingService_;
     
     // 状态
     std::atomic<bool> initialized_;

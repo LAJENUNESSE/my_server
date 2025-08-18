@@ -11,6 +11,7 @@
     "libpqxx",
     "redis-plus-plus",
     "zlib",
+    "stb",
     {
       "name": "opentelemetry-cpp",
       "features": [

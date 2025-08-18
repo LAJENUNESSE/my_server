@@ -102,10 +102,12 @@ double FileTransferInfo::estimateRemainingTime() const {
 // FileTransferService实现
 FileTransferService::FileTransferService(std::shared_ptr<base::IDatabaseService> dbService,
                                        std::shared_ptr<ChatWebSocketHandler> wsHandler,
-                                       std::shared_ptr<base::MetricsService> metricsService)
+                                       std::shared_ptr<base::MetricsService> metricsService,
+                                       std::shared_ptr<base::ImageProcessingService> imageService)
     : databaseService_(dbService)
     , webSocketHandler_(wsHandler)
     , metricsService_(metricsService)
+    , imageProcessingService_(imageService ? imageService : std::make_shared<base::ImageProcessingService>())
     , initialized_(false)
     , lastCacheUpdate_(std::chrono::steady_clock::now())
     , storageBasePath_("./uploads")
@@ -912,18 +914,53 @@ bool FileTransferService::updateTransferStatus(const FileTransferInfo& transferI
     }
 }
 
-// 图片处理方法的简化实现（实际项目中需要使用图像处理库如OpenCV）
+// 图像处理方法 - 现在使用真实的ImageProcessingService
 bool FileTransferService::compressImage(const std::string& inputPath,
                                       const std::string& outputPath,
                                       int quality,
                                       int maxWidth,
                                       int maxHeight) {
-    // 简化实现：仅复制文件（实际需要图像压缩库）
+    if (!imageProcessingService_) {
+        LOG_ERROR_JSON("ImageProcessingService not available", {
+            {"component", "FileTransferService"},
+            {"inputPath", inputPath}
+        });
+        return false;
+    }
+
     try {
-        std::filesystem::copy_file(inputPath, outputPath);
-        return true;
+        // 配置压缩参数
+        base::ImageCompressionConfig config;
+        config.quality = quality;
+        config.maxWidth = maxWidth;
+        config.maxHeight = maxHeight;
+        config.preserveAspectRatio = true;
+        config.outputFormat = "JPEG";
+
+        // 执行图像压缩
+        auto result = imageProcessingService_->compressImage(inputPath, outputPath, config);
+        
+        if (result.success) {
+            LOG_INFO_JSON("Image compressed successfully", {
+                {"component", "FileTransferService"},
+                {"inputPath", inputPath},
+                {"outputPath", outputPath},
+                {"originalSize", result.originalInfo.fileSize},
+                {"compressedSize", result.processedInfo.fileSize},
+                {"compressionRatio", static_cast<double>(result.processedInfo.fileSize) / result.originalInfo.fileSize},
+                {"processingTimeMs", result.processingTimeMs}
+            });
+            return true;
+        } else {
+            LOG_ERROR_JSON("Failed to compress image", {
+                {"component", "FileTransferService"},
+                {"inputPath", inputPath},
+                {"error", result.errorMessage}
+            });
+            return false;
+        }
     } catch (const std::exception& e) {
-        LOG_ERROR_JSON("Failed to compress image", {
+        LOG_ERROR_JSON("Exception during image compression", {
             {"component", "FileTransferService"},
             {"inputPath", inputPath},
             {"error", e.what()}
@@ -936,12 +973,46 @@ bool FileTransferService::generateThumbnail(const std::string& inputPath,
                                           const std::string& outputPath,
                                           int width,
                                           int height) {
-    // 简化实现：仅复制文件（实际需要图像处理库）
+    if (!imageProcessingService_) {
+        LOG_ERROR_JSON("ImageProcessingService not available", {
+            {"component", "FileTransferService"},
+            {"inputPath", inputPath}
+        });
+        return false;
+    }
+
     try {
-        std::filesystem::copy_file(inputPath, outputPath);
-        return true;
+        // 配置缩略图参数
+        base::ThumbnailConfig config;
+        config.width = width;
+        config.height = height;
+        config.preserveAspectRatio = true;
+        config.outputFormat = "JPEG";
+        config.quality = 80;
+
+        // 执行缩略图生成
+        auto result = imageProcessingService_->generateThumbnail(inputPath, outputPath, config);
+        
+        if (result.success) {
+            LOG_INFO_JSON("Thumbnail generated successfully", {
+                {"component", "FileTransferService"},
+                {"inputPath", inputPath},
+                {"outputPath", outputPath},
+                {"originalSize", std::to_string(result.originalInfo.width) + "x" + std::to_string(result.originalInfo.height)},
+                {"thumbnailSize", std::to_string(result.processedInfo.width) + "x" + std::to_string(result.processedInfo.height)},
+                {"processingTimeMs", result.processingTimeMs}
+            });
+            return true;
+        } else {
+            LOG_ERROR_JSON("Failed to generate thumbnail", {
+                {"component", "FileTransferService"},
+                {"inputPath", inputPath},
+                {"error", result.errorMessage}
+            });
+            return false;
+        }
     } catch (const std::exception& e) {
-        LOG_ERROR_JSON("Failed to generate thumbnail", {
+        LOG_ERROR_JSON("Exception during thumbnail generation", {
             {"component", "FileTransferService"},
             {"inputPath", inputPath},
             {"error", e.what()}
