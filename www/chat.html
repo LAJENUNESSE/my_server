@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Server - 聊天室</title>
+    <link rel="stylesheet" href="css/chat.css">
+</head>
+<body>
+    <div id="app">
+        <!-- 登录/注册界面 -->
+        <div id="authContainer" class="auth-container">
+            <div class="auth-box">
+                <div class="auth-header">
+                    <h1>💬 My Server 聊天室</h1>
+                    <div class="auth-tabs">
+                        <button id="loginTab" class="tab-btn active" onclick="switchTab('login')">登录</button>
+                        <button id="registerTab" class="tab-btn" onclick="switchTab('register')">注册</button>
+                    </div>
+                </div>
+
+                <!-- 登录表单 -->
+                <form id="loginForm" class="auth-form active">
+                    <div class="form-group">
+                        <label for="loginUsername">用户名</label>
+                        <input type="text" id="loginUsername" required placeholder="请输入用户名">
+                    </div>
+                    <div class="form-group">
+                        <label for="loginPassword">密码</label>
+                        <input type="password" id="loginPassword" required placeholder="请输入密码">
+                    </div>
+                    <button type="submit" class="auth-btn">登录</button>
+                    <div id="loginError" class="error-message"></div>
+                </form>
+
+                <!-- 注册表单 -->
+                <form id="registerForm" class="auth-form">
+                    <div class="form-group">
+                        <label for="registerUsername">用户名</label>
+                        <input type="text" id="registerUsername" required placeholder="请输入用户名">
+                    </div>
+                    <div class="form-group">
+                        <label for="registerEmail">邮箱</label>
+                        <input type="email" id="registerEmail" required placeholder="请输入邮箱">
+                    </div>
+                    <div class="form-group">
+                        <label for="registerPassword">密码</label>
+                        <input type="password" id="registerPassword" required placeholder="请输入密码">
+                    </div>
+                    <div class="form-group">
+                        <label for="confirmPassword">确认密码</label>
+                        <input type="password" id="confirmPassword" required placeholder="请再次输入密码">
+                    </div>
+                    <button type="submit" class="auth-btn">注册</button>
+                    <div id="registerError" class="error-message"></div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 聊天界面 -->
+        <div id="chatContainer" class="chat-container" style="display: none;">
+            <div class="chat-header">
+                <div class="user-info">
+                    <span id="currentUser">用户</span>
+                    <span class="status-indicator" id="connectionStatus">🔴</span>
+                </div>
+                <div class="chat-controls">
+                    <button id="settingsBtn" class="control-btn">⚙️</button>
+                    <button id="logoutBtn" class="control-btn">登出</button>
+                </div>
+            </div>
+
+            <div class="chat-body">
+                <!-- 侧边栏 -->
+                <div class="sidebar">
+                    <div class="sidebar-section">
+                        <h3>在线用户 (<span id="onlineCount">0</span>)</h3>
+                        <div id="onlineUsers" class="user-list"></div>
+                    </div>
+                    
+                    <div class="sidebar-section">
+                        <h3>聊天室</h3>
+                        <div class="room-list">
+                            <div class="room-item active" data-room="general">
+                                <span class="room-name"># 大厅</span>
+                                <span class="unread-count" style="display: none;">0</span>
+                            </div>
+                            <div class="room-item" data-room="tech">
+                                <span class="room-name"># 技术讨论</span>
+                                <span class="unread-count" style="display: none;">0</span>
+                            </div>
+                            <div class="room-item" data-room="random">
+                                <span class="room-name"># 随便聊聊</span>
+                                <span class="unread-count" style="display: none;">0</span>
+                            </div>
+                        </div>
+                        <button id="createRoomBtn" class="create-room-btn">+ 创建房间</button>
+                    </div>
+                </div>
+
+                <!-- 主聊天区域 -->
+                <div class="main-chat">
+                    <div class="chat-messages" id="chatMessages">
+                        <div class="welcome-message">
+                            <h2>欢迎来到 My Server 聊天室！</h2>
+                            <p>开始和其他用户聊天吧 🚀</p>
+                        </div>
+                    </div>
+
+                    <div class="message-input-container">
+                        <div class="message-tools">
+                            <button id="emojiBtn" class="tool-btn">😀</button>
+                            <button id="imageBtn" class="tool-btn">🖼️</button>
+                            <button id="fileBtn" class="tool-btn">📎</button>
+                        </div>
+                        <div class="message-input-box">
+                            <textarea id="messageInput" placeholder="输入消息... (Shift+Enter 换行, Enter 发送)" rows="1"></textarea>
+                            <button id="sendBtn" class="send-btn">发送</button>
+                        </div>
+                        <input type="file" id="fileInput" style="display: none;" accept="image/*,*/*">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 设置弹窗 -->
+        <div id="settingsModal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>设置</h3>
+                    <button class="close-btn" onclick="closeModal('settingsModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="setting-group">
+                        <label for="notificationSound">消息提示音</label>
+                        <input type="checkbox" id="notificationSound" checked>
+                    </div>
+                    <div class="setting-group">
+                        <label for="theme">主题</label>
+                        <select id="theme">
+                            <option value="light">明亮模式</option>
+                            <option value="dark">暗黑模式</option>
+                        </select>
+                    </div>
+                    <div class="setting-group">
+                        <label for="fontSize">字体大小</label>
+                        <select id="fontSize">
+                            <option value="small">小</option>
+                            <option value="medium" selected>中</option>
+                            <option value="large">大</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button onclick="saveSettings()" class="auth-btn">保存</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 创建房间弹窗 -->
+        <div id="createRoomModal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>创建聊天室</h3>
+                    <button class="close-btn" onclick="closeModal('createRoomModal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="roomName">房间名称</label>
+                        <input type="text" id="roomName" placeholder="请输入房间名称">
+                    </div>
+                    <div class="form-group">
+                        <label for="roomDescription">房间描述</label>
+                        <textarea id="roomDescription" placeholder="请输入房间描述"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="roomPrivate">私有房间</label>
+                        <input type="checkbox" id="roomPrivate">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button onclick="createRoom()" class="auth-btn">创建</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/chat.js"></script>
+</body>
+</html>

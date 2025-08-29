@@ -5,6 +5,7 @@
 #include "net/TcpConnection.h"
 #include "net/HttpRequest.h"
 #include "net/HttpResponse.h"
+#include "net/WebSocketManager.h"
 #include "base/Config.h"
 #include "base/ServiceContainer.h"
 #include "base/ApplicationService.h"
@@ -15,6 +16,7 @@
 #include "base/CacheService.h"
 #include "base/SecurityService.h"
 #include "base/SecurityMiddleware.h"
+#include "base/ChatWebSocketHandler.h"
 #include "base/StructuredLogger.h"
 #include "base/TraceContext.h"
 #include "base/PerformanceManager.h"
@@ -43,15 +45,29 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     
     // 初始化数据库服务（如果配置了数据库）
     std::shared_ptr<base::IDatabaseService> databaseService;
+    
+    LOG_DEBUG_JSON("About to initialize database service", {
+        {"component", "ServiceContainer"}
+    });
+    
     try {
         auto dbConfig = Config::instance().getDatabaseConfig();
         if (!dbConfig.empty() && !dbConfig["host"].get<std::string>().empty()) {
+            LOG_DEBUG_JSON("Found database config, initializing DatabaseService", {
+                {"host", dbConfig["host"]},
+                {"component", "ServiceContainer"}
+            });
+            
             databaseService = std::make_shared<base::DatabaseService>(Config::instance());
             container->registerSingleton<base::IDatabaseService>(databaseService);
             
             LOG_INFO_JSON("Database service initialized", {
                 {"host", dbConfig["host"]},
                 {"database", dbConfig["name"]},
+                {"component", "ServiceContainer"}
+            });
+        } else {
+            LOG_DEBUG_JSON("No database config found, skipping database service", {
                 {"component", "ServiceContainer"}
             });
         }
@@ -156,14 +172,36 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
         });
     }
     
-    LOG_INFO_JSON("Service container initialized with Phase 6.4 performance enhancements", {
-        {"services_registered", 8},
-        {"services", {"MetricsService", "DatabaseService", "CacheService", "UserAuthService", "SecurityService", "SecurityMiddleware", "HealthCheckService", "ApplicationService", "PerformanceManager"}},
+    // 初始化WebSocket管理器和聊天服务
+    auto webSocketManager = std::make_shared<net::WebSocketManager>();
+    container->registerSingleton<net::WebSocketManager>(webSocketManager);
+    
+    // 初始化聊天WebSocket处理器
+    auto chatHandler = std::make_shared<chat::ChatWebSocketHandler>();
+    chatHandler->setWebSocketManager(webSocketManager);
+    if (chatHandler->initialize()) {
+        webSocketManager->setDefaultCallbacks(chatHandler->getCallbacks());
+        container->registerSingleton<chat::ChatWebSocketHandler>(chatHandler);
+        
+        LOG_INFO_JSON("Chat WebSocket service initialized", {
+            {"component", "ChatWebSocketHandler"},
+            {"websocket_endpoint", "/ws"}
+        });
+    } else {
+        LOG_ERROR_JSON("Failed to initialize Chat WebSocket service", {
+            {"component", "ChatWebSocketHandler"}
+        });
+    }
+    
+    LOG_INFO_JSON("Service container initialized with WebSocket chat support", {
+        {"services_registered", 10},
+        {"services", {"MetricsService", "DatabaseService", "CacheService", "UserAuthService", "SecurityService", "SecurityMiddleware", "HealthCheckService", "ApplicationService", "PerformanceManager", "WebSocketManager", "ChatWebSocketHandler"}},
         {"database_enabled", databaseService != nullptr},
         {"cache_type", databaseService ? "redis_or_memory" : "memory"},
         {"auth_type", databaseService ? "enhanced" : "simple"},
         {"security_enabled", true},
         {"jwt_authentication", true},
+        {"websocket_chat_enabled", true},
         {"component", "ServiceContainer"}
     });
     return container;
@@ -309,6 +347,49 @@ void setupRoutes(HttpRouter& router,
     auto compressionMiddleware = appService->getCompressionMiddleware();
     auto healthCheckService = serviceContainer->getService<base::HealthCheckService>();
     auto securityMiddleware = serviceContainer->getService<base::SecurityMiddleware>();
+    auto webSocketManager = serviceContainer->getService<net::WebSocketManager>();
+    
+    // WebSocket路由（必须在其他路由之前添加，因为它是特殊的升级连接）
+    router.addRoute(HttpRequest::kGet, "/ws", 
+        [webSocketManager](const HttpRequest& req, HttpResponse* resp) {
+            // 检查是否为WebSocket升级请求
+            if (req.getHeader("Connection").find("Upgrade") != std::string::npos &&
+                req.getHeader("Upgrade") == "websocket") {
+                
+                LOG_INFO_JSON("WebSocket upgrade request received", {
+                    {"component", "WebSocketManager"},
+                    {"path", req.path()},
+                    {"user_agent", req.getHeader("User-Agent")},
+                    {"ws_key", req.getHeader("Sec-WebSocket-Key")}
+                });
+                
+                // 使用WebSocketManager执行握手
+                // 注意：这里我们需要TcpConnection，但在HTTP handler中可能不直接可用
+                // 暂时设置基本的升级响应，实际的握手将在更低层处理
+                if (webSocketManager->performHandshake(req, resp, nullptr)) {
+                    LOG_INFO_JSON("WebSocket handshake successful", {
+                        {"component", "WebSocketManager"},
+                        {"path", req.path()}
+                    });
+                } else {
+                    LOG_ERROR_JSON("WebSocket handshake failed", {
+                        {"component", "WebSocketManager"},
+                        {"path", req.path()}
+                    });
+                    resp->setStatusCode(HttpResponse::k400BadRequest);
+                    resp->setBody("WebSocket handshake failed");
+                }
+            } else {
+                // 不是WebSocket升级请求，返回错误
+                resp->setStatusCode(HttpResponse::k400BadRequest);
+                resp->setBody("Bad Request - Expected WebSocket upgrade");
+                LOG_WARN_JSON("Invalid WebSocket upgrade request", {
+                    {"component", "WebSocketManager"},
+                    {"path", req.path()},
+                    {"reason", "invalid_upgrade_headers"}
+                });
+            }
+        });
     
     // 健康检查端点
     router.addRoute(HttpRequest::kGet, "/health", 
@@ -531,9 +612,22 @@ int main(int argc, char *argv[])
     });
 
     try {
+        LOG_INFO_JSON("About to initialize service container", {
+            {"component", "Main"}
+        });
+        
         // 初始化服务容器和所有服务
         auto serviceContainer = setupServices();
+        
+        LOG_INFO_JSON("Service container initialized successfully", {
+            {"component", "Main"}
+        });
+        
         auto appService = serviceContainer->getService<base::ApplicationService>();
+        
+        LOG_INFO_JSON("ApplicationService retrieved successfully", {
+            {"component", "Main"}
+        });
         auto metricsService = serviceContainer->getService<base::MetricsService>();
 
         // 初始化热重载功能

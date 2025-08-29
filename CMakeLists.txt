@@ -51,6 +51,7 @@ add_executable(my_server_app
     src/base/ChatSessionService.cpp        # <-- 【Phase 8 Week 5-6 会话管理新增】
     src/base/FileTransferService.cpp       # <-- 【Phase 8 Week 7-8 文件传输新增】
     src/base/ImageProcessingService.cpp    # <-- 【Phase 8 Week 9-10 图像处理新增】
+    # src/base/RealTimeImagePreviewService.cpp # <-- 【Phase 8 Week 11-12 实时预览新增】
     src/net/InetAddress.cpp
     src/net/Socket.cpp
     src/net/Channel.cpp
@@ -124,6 +125,9 @@ add_executable(my_server_tests
     tests/file_transfer_test.cpp
     # Phase 8 Week 9-10: Image Processing Tests
     tests/image_processing_test.cpp
+    # Phase 8 Week 11-12: Real-time Preview Tests
+    tests/realtime_image_preview_test.cpp
+    tests/simple_realtime_preview_test.cpp
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】
@@ -150,6 +154,7 @@ add_executable(my_server_tests
     src/base/ChatSessionService.cpp          # <-- 【Phase 8 Week 5-6 会话管理新增】
     src/base/FileTransferService.cpp         # <-- 【Phase 8 Week 7-8 文件传输新增】
     src/base/ImageProcessingService.cpp      # <-- 【Phase 8 Week 9-10 图像处理新增】
+    # src/base/RealTimeImagePreviewService.cpp # <-- 【Phase 8 Week 11-12 实时预览新增】
     src/net/InetAddress.cpp                  # <-- 【网络基础】
     src/net/Socket.cpp                       # <-- 【网络基础】
     src/net/Channel.cpp                      # <-- 【网络基础】
