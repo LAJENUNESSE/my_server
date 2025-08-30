@@ -10,6 +10,10 @@
 #include <memory>
 #include <stdexcept>
 
+// 注意：此线程池实现当前未被项目使用。
+// 项目中实际使用的是 EventLoopThreadPool，位于 src/net/EventLoopThreadPool.h
+// 该通用线程池保留用于可能的未来扩展或特殊任务处理。
+
 class ThreadPool
 {
 public:
