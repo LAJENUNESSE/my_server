@@ -215,8 +215,8 @@ bool WebSocketManager::performHandshake(const HttpRequest& request,
                                        std::shared_ptr<TcpConnection> tcpConnection) {
     // 验证WebSocket请求
     if (!validateWebSocketRequest(request)) {
-        spdlog::warn("Invalid WebSocket handshake request from {}", 
-                    tcpConnection->peerAddress().toIpPort());
+        std::string peerAddr = tcpConnection ? tcpConnection->peerAddress().toIpPort() : "unknown";
+        spdlog::warn("Invalid WebSocket handshake request from {}", peerAddr);
         response->setStatusCode(HttpResponse::k400BadRequest);
         response->setBody("Invalid WebSocket request");
         return false;
@@ -248,8 +248,12 @@ bool WebSocketManager::performHandshake(const HttpRequest& request,
     // 添加到管理器
     addConnection(wsConnection);
 
-    spdlog::info("WebSocket handshake successful for connection {} from {}",
-                wsConnection->getId(), tcpConnection->peerAddress().toIpPort());
+    spdlog::info("WebSocket handshake successful for connection {}", wsConnection->getId());
+
+    // 只有当tcpConnection有效时才记录对等地址
+    if (tcpConnection) {
+        spdlog::debug("WebSocket connection from {}", tcpConnection->peerAddress().toIpPort());
+    }
 
     // 触发连接回调
     if (defaultCallbacks_.onOpen) {

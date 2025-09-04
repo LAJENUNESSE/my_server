@@ -52,3 +52,6 @@ test_results.xml
 # 环境配置文件
 .env
 .env.local
+
+#千问
+.qwen

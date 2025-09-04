@@ -299,11 +299,19 @@ void ChatWebSocketHandler::onMessageReceived(std::shared_ptr<net::WebSocketConne
 
 void ChatWebSocketHandler::onConnectionClose(std::shared_ptr<net::WebSocketConnection> connection, 
                                              net::WebSocketCloseCode closeCode, const std::string& reason) {
-    std::lock_guard<std::mutex> lock(connectionsMutex_);
+    std::string userId;
     
-    auto it = connectionToUser_.find(connection->getId());
-    if (it != connectionToUser_.end()) {
-        std::string userId = it->second;
+    // 先查找用户ID
+    {
+        std::lock_guard<std::mutex> lock(connectionsMutex_);
+        auto it = connectionToUser_.find(connection->getId());
+        if (it != connectionToUser_.end()) {
+            userId = it->second;
+        }
+    }
+    
+    // 如果找到用户，注销连接（这里会重新获取锁）
+    if (!userId.empty()) {
         unregisterUserConnection(userId);
         
         LOG_INFO_JSON("User disconnected", {
@@ -357,19 +365,66 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId, const 
             {"messageType", static_cast<int>(chatMsg.type)}
         });
         
-        // 发送消息给目标用户
-        bool sent = sendMessageToUser(chatMsg.receiverId, chatMsg);
-        
-        // 发送确认给发送者
-        nlohmann::json ack;
-        ack["type"] = "system";
-        ack["action"] = "message_ack";
-        ack["messageId"] = chatMsg.messageId;
-        ack["delivered"] = sent;
-        
-        auto senderIt = userConnections_.find(senderId);
-        if (senderIt != userConnections_.end()) {
-            senderIt->second->wsConnection->sendText(ack.dump());
+        // 检查是否是广播消息（发送到房间/大厅）
+        if (chatMsg.receiverId == "broadcast" || chatMsg.receiverId.empty()) {
+            // 构建广播消息
+            nlohmann::json broadcastMsg;
+            broadcastMsg["senderId"] = senderId;
+            broadcastMsg["content"] = chatMsg.content;
+            broadcastMsg["timestamp"] = chatMsg.timestamp;
+            broadcastMsg["messageId"] = chatMsg.messageId;
+            broadcastMsg["room"] = messageJson["message"].value("room", "general");
+            
+            int successCount = 0;
+            // 一次性获取锁，避免死锁
+            {
+                std::lock_guard<std::mutex> lock(connectionsMutex_);
+                
+                for (const auto& pair : userConnections_) {
+                    const std::string& userId = pair.first;
+                    const auto& userConn = pair.second;
+                    
+                    if (userId != senderId && userConn->isOnline) { // 不发送给自己，且用户在线
+                        bool sent = userConn->wsConnection->sendText(broadcastMsg.dump());
+                        if (sent) successCount++;
+                    }
+                }
+            }
+            
+            LOG_INFO_JSON("Message broadcast completed", {
+                {"senderId", senderId},
+                {"messageId", chatMsg.messageId},
+                {"targetCount", userConnections_.size() - 1},
+                {"successCount", successCount}
+            });
+            
+            // 发送确认给发送者
+            nlohmann::json ack;
+            ack["type"] = "system";
+            ack["action"] = "message_ack";
+            ack["messageId"] = chatMsg.messageId;
+            ack["delivered"] = successCount > 0;
+            
+            std::lock_guard<std::mutex> lock(connectionsMutex_);
+            auto senderIt = userConnections_.find(senderId);
+            if (senderIt != userConnections_.end()) {
+                senderIt->second->wsConnection->sendText(ack.dump());
+            }
+        } else {
+            // 点对点消息
+            bool sent = sendMessageToUser(chatMsg.receiverId, chatMsg);
+            
+            // 发送确认给发送者
+            nlohmann::json ack;
+            ack["type"] = "system";
+            ack["action"] = "message_ack";
+            ack["messageId"] = chatMsg.messageId;
+            ack["delivered"] = sent;
+            
+            auto senderIt = userConnections_.find(senderId);
+            if (senderIt != userConnections_.end()) {
+                senderIt->second->wsConnection->sendText(ack.dump());
+            }
         }
         
     } catch (const std::exception& e) {

@@ -253,9 +253,10 @@ class ChatApp {
                 
                 // 发送认证信息
                 this.sendWebSocketMessage({
-                    type: 'auth',
+                    action: 'auth',
+                    userId: this.currentUser.id.toString(),
                     token: this.authToken,
-                    user: this.currentUser
+                    username: this.currentUser.username
                 });
 
                 // 加入当前房间
@@ -325,9 +326,30 @@ class ChatApp {
     }
 
     handleWebSocketMessage(data) {
+        // 处理系统消息
+        if (data.type === 'system') {
+            if (data.action === 'auth_success') {
+                console.log('Authentication successful');
+                // 获取在线用户列表
+                this.sendWebSocketMessage({
+                    action: 'get_online_users'
+                });
+            } else if (data.action === 'message_ack') {
+                console.log('Message acknowledged:', data.messageId);
+            }
+            return;
+        }
+        
+        // 处理聊天消息
+        if (data.content) {
+            this.addMessage(data.senderId || 'Unknown', data.content, data.timestamp, data.room);
+            return;
+        }
+        
+        // 处理其他消息类型
         switch (data.type) {
             case 'message':
-                this.addMessage(data.sender, data.content, data.timestamp, data.room);
+                this.addMessage(data.sender || data.senderId, data.content, data.timestamp, data.room);
                 break;
             case 'user_joined':
                 this.addSystemMessage(`${data.username} 加入了聊天室`);
@@ -358,9 +380,13 @@ class ChatApp {
         if (!content) return;
 
         const message = {
-            type: 'message',
-            content: content,
-            room: this.currentRoom,
+            action: 'chat',
+            message: {
+                content: content,
+                room: this.currentRoom,
+                type: 0,  // 0 = text message
+                receiverId: 'broadcast'  // 特殊标记，表示广播到房间
+            },
             timestamp: Date.now()
         };
 

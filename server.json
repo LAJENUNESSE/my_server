@@ -4,22 +4,5 @@
     "rate_limit": {
         "capacity": 10.0,
         "rate": 1.0
-    },
-    "database": {
-        "host": "host.docker.internal",
-        "port": 5432,
-        "name": "my_server_db",
-        "user": "postgres",
-        "password": "postgres",
-        "pool_size": 5,
-        "connection_timeout": 30
-    },
-    "redis": {
-        "host": "host.docker.internal",
-        "port": 6379,
-        "password": "",
-        "database": 0,
-        "pool_size": 4,
-        "connection_timeout": 10
     }
 }
