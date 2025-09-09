@@ -46,8 +46,8 @@ test_results.xml
 *.gcno
 
 # 密钥和证书（如果是真实的）
-# server.key
-# server.crt
+server.key
+server.crt
 
 # 环境配置文件
 .env
