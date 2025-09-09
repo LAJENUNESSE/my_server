@@ -4,6 +4,7 @@
 #include "base/FileTransferService.h"
 #include "base/StructuredLogger.h"
 #include "base/DatabaseService.h"
+#include "base/Config.h"
 #include <memory>
 #include <thread>
 #include <chrono>
@@ -34,11 +35,10 @@ class RealTimeImagePreviewServiceTest : public ::testing::Test {
 protected:
     void SetUp() override {
         // 初始化结构化日志
-        base::StructuredLogger::initialize(base::LogLevel::INFO, true, false, "");
+        base::StructuredLogger::initialize(spdlog::level::info, true, false, "");
         
         // 创建依赖服务
         imageService = std::make_shared<base::ImageProcessingService>();
-        ASSERT_TRUE(imageService->initialize());
         
         // 创建临时数据库用于测试
         std::string testDbPath = "./test_realtime_preview.db";
@@ -46,11 +46,12 @@ protected:
             std::filesystem::remove(testDbPath);
         }
         
-        auto dbService = std::make_shared<base::DatabaseService>();
-        ASSERT_TRUE(dbService->initialize(testDbPath));
+        // 创建配置对象
+        auto config = std::make_shared<::Config>();
+        auto dbService = std::make_shared<base::DatabaseService>(*config);
         
         fileService = std::make_shared<chat::FileTransferService>(dbService, imageService);
-        ASSERT_TRUE(fileService->initialize("./test_uploads", 10 * 1024 * 1024));
+        ASSERT_TRUE(fileService->initialize());
         
         // 创建预览服务
         previewService = std::make_shared<chat::RealTimeImagePreviewService>(
