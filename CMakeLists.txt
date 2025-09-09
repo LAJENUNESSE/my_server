@@ -1,6 +1,14 @@
-# 【终极绝招】在项目最开始就引入 vcpkg 工具链
+# 动态设置vcpkg工具链路径，支持CI/CD环境
 # 这一行必须在 project() 命令之前
-set(CMAKE_TOOLCHAIN_FILE /home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake)
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
+  if(DEFINED ENV{VCPKG_ROOT})
+    set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
+  elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg/scripts/buildsystems/vcpkg.cmake")
+    set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg/scripts/buildsystems/vcpkg.cmake")
+  elseif(EXISTS "/home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake")
+    set(CMAKE_TOOLCHAIN_FILE "/home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake")
+  endif()
+endif()
 
 cmake_minimum_required(VERSION 3.20)
 project(my_server CXX)
