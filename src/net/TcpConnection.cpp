@@ -98,6 +98,8 @@ void TcpConnection::handleHandshake()
 
 void TcpConnection::handleRead()
 {
+    spdlog::info("TcpConnection::handleRead name:{} state:{}", name_, state_.load());
+    
     if (state_ == kHandshaking)
     {
         handleHandshake();
@@ -114,27 +116,80 @@ void TcpConnection::handleRead()
             }
             if (context_.gotAll())
             {
-                HttpResponse response(true); // 默认短连接
-                httpCallback_(context_.request(), &response);
+                // 检查是否为WebSocket升级请求 - 在调用HTTP回调前处理
+                const HttpRequest& request = context_.request();
+                if (request.method() == HttpRequest::kGet &&
+                    request.getHeader("Connection").find("Upgrade") != std::string::npos &&
+                    request.getHeader("Upgrade") == "websocket" &&
+                    request.path() == "/ws") {
+                    
+                    // 这是WebSocket升级请求，直接在TcpConnection层处理
+                    spdlog::info("WebSocket upgrade request detected in TcpConnection {}", name_);
+                    
+                    // 如果有WebSocketManager，使用它执行升级
+                    if (webSocketManager_) {
+                        HttpResponse response(false); // WebSocket连接不关闭
+                        
+                        // 执行WebSocket握手升级
+                        if (webSocketManager_->performHandshake(request, &response, shared_from_this())) {
+                            spdlog::info("WebSocket upgrade successful for TcpConnection {}", name_);
+                            
+                            // 发送升级响应
+                            Buffer buf;
+                            response.appendToBuffer(&buf);
+                            send(buf.retrieveAllAsString());
+                            
+                            // 重置HTTP上下文，因为现在是WebSocket连接
+                            context_.reset();
+                        } else {
+                            spdlog::error("WebSocket upgrade failed for TcpConnection {}", name_);
+                            send("HTTP/1.1 400 Bad Request\r\n\r\nWebSocket upgrade failed");
+                            shutdown();
+                        }
+                    } else {
+                        // 没有WebSocketManager，回退到原来的HTTP处理
+                        spdlog::warn("WebSocket upgrade request but no WebSocketManager set");
+                        HttpResponse response(true);
+                        httpCallback_(request, &response);
+                        
+                        Buffer buf;
+                        response.appendToBuffer(&buf);
+                        send(buf.retrieveAllAsString());
+                        
+                        if (response.closeConnection()) {
+                            shutdown();
+                        }
+                        context_.reset();
+                    }
+                } else {
+                    // 普通HTTP请求处理
+                    HttpResponse response(true); // 默认短连接
+                    httpCallback_(context_.request(), &response);
 
-                Buffer buf;
-                response.appendToBuffer(&buf);
-                send(buf.retrieveAllAsString());
+                    Buffer buf;
+                    response.appendToBuffer(&buf);
+                    send(buf.retrieveAllAsString());
 
-                if (response.closeConnection())
-                {
-                    shutdown();
+                    if (response.closeConnection())
+                    {
+                        shutdown();
+                    }
+                    context_.reset();
                 }
-                context_.reset();
             }
         });
     }
     else if (state_ == kWebSocket)
     {
+        spdlog::info("TcpConnection::handleRead entering WebSocket branch for {}", name_);
         readDataAndHandle([this]() {
+            spdlog::info("TcpConnection::handleRead WebSocket data handler called for {}", name_);
             if (wsDataCallback_)
             {
+                spdlog::info("TcpConnection::handleRead calling wsDataCallback_ for {}", name_);
                 wsDataCallback_(shared_from_this(), &inputBuffer_);
+            } else {
+                spdlog::error("TcpConnection::handleRead wsDataCallback_ is null for {}", name_);
             }
         });
     }
@@ -362,10 +417,21 @@ void TcpConnection::handleClose()
         closeCallback_(guardThis);
 }
 
-void TcpConnection::upgradeToWebSocket(std::shared_ptr<WebSocketConnection> wsConn)
+void TcpConnection::upgradeToWebSocket(std::shared_ptr<net::WebSocketConnection> wsConn)
 {
     spdlog::info("TcpConnection::upgradeToWebSocket name:{}", name_);
     setState(kWebSocket);
     wsConnection_ = wsConn;
     context_.reset(); // 清理HTTP上下文
+    
+    // 设置WebSocket数据回调，将数据转发给WebSocketConnection处理
+    setWebSocketDataCallback([wsConn](const std::shared_ptr<TcpConnection>& tcpConn, Buffer* buffer) {
+        if (wsConn && buffer->readableBytes() > 0) {
+            std::string data = buffer->retrieveAllAsString();
+            spdlog::info("TcpConnection forwarding {} bytes to WebSocketConnection", data.size());
+            wsConn->handleData(reinterpret_cast<const uint8_t*>(data.data()), data.size());
+        }
+    });
+    
+    spdlog::info("TcpConnection::upgradeToWebSocket completed with data callback set");
 }

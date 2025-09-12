@@ -15,6 +15,7 @@
 class TcpConnection;
 class HttpRequest;
 class HttpResponse;
+namespace net { class WebSocketManager; }
 
 
 class TcpServer
@@ -38,6 +39,7 @@ public:
     using HttpCallback = std::function<void(const HttpRequest &, HttpResponse *)>;
     void setHttpCallback(const HttpCallback &cb) { httpCallback_ = cb; }
     void setWriteCompleteCallback(const TcpConnection::WriteCompleteCallback &cb) { writeCompleteCallback_ = cb; }
+    void setWebSocketManager(std::shared_ptr<net::WebSocketManager> manager) { webSocketManager_ = manager; }
 
     void setThreadNum(int numThreads);
     void start();
@@ -61,6 +63,7 @@ private:
     // TcpConnection::MessageCallback messageCallback_;
     HttpCallback httpCallback_;
     TcpConnection::WriteCompleteCallback writeCompleteCallback_;
+    std::shared_ptr<net::WebSocketManager> webSocketManager_;
 
     ThreadInitCallback threadInitCallback_;
     std::atomic_int started_;

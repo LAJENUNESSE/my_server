@@ -245,6 +245,11 @@ bool WebSocketManager::performHandshake(const HttpRequest& request,
     wsConnection->setCallbacks(defaultCallbacks_);
     wsConnection->setState(WebSocketState::OPEN);
 
+    // 升级TCP连接为WebSocket模式 - 关键修复！
+    if (tcpConnection) {
+        tcpConnection->upgradeToWebSocket(wsConnection);
+    }
+
     // 添加到管理器
     addConnection(wsConnection);
 

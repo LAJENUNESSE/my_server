@@ -89,6 +89,11 @@ void TcpServer::newConnection(int sockfd, const InetAddress &peerAddr)
     conn->setHttpCallback(httpCallback_);
     conn->setWriteCompleteCallback(writeCompleteCallback_);
     conn->setCloseCallback(std::bind(&TcpServer::removeConnection, this, std::placeholders::_1));
+    
+    // 设置WebSocketManager以支持WebSocket升级
+    if (webSocketManager_) {
+        conn->setWebSocketManager(webSocketManager_);
+    }
 
     ioLoop->runInLoop(std::bind(&TcpConnection::connectEstablished, conn));
 }

@@ -15,7 +15,10 @@
 
 class EventLoop;
 class HttpResponse;
-class WebSocketConnection;
+namespace net { 
+    class WebSocketConnection; 
+    class WebSocketManager;
+}
 
 class TcpConnection : public std::enable_shared_from_this<TcpConnection>
 {
@@ -55,13 +58,19 @@ public:
      * @brief 升级连接为WebSocket
      * @param wsConnection WebSocket连接对象
      */
-    void upgradeToWebSocket(std::shared_ptr<WebSocketConnection> wsConnection);
+    void upgradeToWebSocket(std::shared_ptr<net::WebSocketConnection> wsConnection);
 
     /**
      * @brief 设置WebSocket数据回调
      * @param cb WebSocket数据回调函数
      */
     void setWebSocketDataCallback(const WebSocketDataCallback& cb) { wsDataCallback_ = cb; }
+
+    /**
+     * @brief 设置WebSocket管理器
+     * @param manager WebSocket管理器
+     */
+    void setWebSocketManager(std::shared_ptr<net::WebSocketManager> manager) { webSocketManager_ = manager; }
 
     /**
      * @brief 检查是否为WebSocket连接
@@ -122,5 +131,6 @@ private:
     std::unique_ptr<SSL, decltype(&::SSL_free)> ssl_;
     
     // WebSocket相关
-    std::weak_ptr<WebSocketConnection> wsConnection_; // 新增：WebSocket连接对象
+    std::weak_ptr<net::WebSocketConnection> wsConnection_; // 新增：WebSocket连接对象
+    std::shared_ptr<net::WebSocketManager> webSocketManager_; // WebSocket管理器
 };

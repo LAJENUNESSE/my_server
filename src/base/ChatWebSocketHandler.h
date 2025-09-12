@@ -100,14 +100,18 @@ public:
      * @param connection WebSocket连接
      * @return 是否成功
      */
-    bool registerUserConnection(const std::string& userId, 
-                               std::shared_ptr<net::WebSocketConnection> connection);
+    bool registerUserConnection(const std::string& userId,
+                                std::shared_ptr<net::WebSocketConnection> connection);
 
     /**
      * @brief 注销用户连接
      * @param userId 用户ID
      */
+    // 注销指定用户的所有连接（兼容旧接口）
     void unregisterUserConnection(const std::string& userId);
+
+    // 注销指定连接（推荐）：用于连接关闭时精准清理
+    void unregisterConnection(const std::string& connectionId);
 
     /**
      * @brief 发送消息给指定用户
@@ -155,8 +159,10 @@ private:
                           const std::string& error);
 
     // 消息处理函数
-    void handleChatMessage(const std::string& senderId, const nlohmann::json& messageJson);
-    void handleHeartbeat(const std::string& userId);
+    void handleChatMessage(const std::string& senderId,
+                           const std::string& senderConnectionId,
+                           const nlohmann::json& messageJson);
+    void handleHeartbeat(const std::string& userId, const std::string& connectionId);
     void handleUserAuth(std::shared_ptr<net::WebSocketConnection> connection, 
                        const nlohmann::json& authData);
 
@@ -166,7 +172,8 @@ private:
 
     // 私有成员变量
     mutable std::mutex connectionsMutex_;
-    std::unordered_map<std::string, std::unique_ptr<ChatUserConnection>> userConnections_; // userId -> connection
+    // 支持单用户多连接：userId -> (connectionId -> ChatUserConnection)
+    std::unordered_map<std::string, std::unordered_map<std::string, std::unique_ptr<ChatUserConnection>>> userConnections_;
     std::unordered_map<std::string, std::string> connectionToUser_; // connectionId -> userId
     
     std::shared_ptr<net::WebSocketManager> webSocketManager_;

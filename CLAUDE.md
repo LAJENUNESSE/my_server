@@ -185,3 +185,111 @@ Implement handlers by extending WebSocket-related base classes and registering w
 - **Tests include integration tests** that may require server to be running
 - **WebSocket functionality requires UUID library** for connection management
 - **Hot reload configuration** supported via ConfigWatchService for development
+
+## C++ 优化技巧与开发风格
+
+### 代码组织风格
+基于项目中的 `MyCppOptimizationShowcase.cpp`，以下是推荐的 C++ 高级技术展示风格：
+
+#### 文档结构规范
+- **ASCII 艺术标题**: 文件头使用 ASCII 艺术增强视觉效果
+- **技术分块**: 使用 `// ========================` 分隔不同技术展示
+- **编号分类**: 按数字顺序组织技术点（1. 位运算、2. 查表法...）
+- **优缺点标注**: 每个技术后用 ✅❌ emoji 标注优缺点和适用场景
+
+#### 演示函数模式
+```cpp
+void demo_technique_name() {
+    // 实现展示
+    std::cout << "[Technique Name] Result\n";
+}
+// ✅ 优点：具体优势； ❌ 缺点：具体劣势
+```
+
+### Lambda 表达式偏好
+优先使用 lambda 表达式，特别是在以下场景：
+
+#### 立即调用 Lambda (IIFE)
+```cpp
+constexpr auto data = []{
+    // 初始化逻辑
+    return computed_value;
+}();
+```
+
+#### constexpr Lambda 编译期计算
+```cpp
+constexpr auto lookup_table = []{
+    std::array<int, SIZE> table{};
+    // 编译期计算逻辑
+    return table;
+}();
+```
+
+### 现代 C++ 特性展示
+
+#### 必须展示的技术
+- **C++20 特性**: `consteval`、协程、概念
+- **模板元编程**: CRTP、模板递归展开、SFINAE
+- **编译期计算**: `constexpr`/`consteval` 函数和变量
+- **类型安全**: `enum class`、强类型转换
+
+#### 条件编译处理
+```cpp
+#if __cpp_lib_coroutine >= 201902L
+    // C++20 协程代码
+#else
+    std::cout << "[Feature] Not supported by compiler\n";
+#endif
+```
+
+### 性能优化技巧集合
+
+#### 核心优化技术
+1. **位运算与位域**: 使用位操作进行快速计算
+2. **查表法**: 预计算查找表，O(1) 时间复杂度
+3. **SWAR技术**: 在寄存器内模拟 SIMD 操作
+4. **内存对齐**: 使用 `alignas` 避免 false sharing
+5. **SIMD指令**: 使用内置函数进行向量化计算
+
+#### 内存优化模式
+```cpp
+struct alignas(64) CacheLineAligned {
+    std::atomic<T> data;
+    char padding[64 - sizeof(std::atomic<T>)];
+};
+```
+
+#### 编译器内置函数使用
+```cpp
+#ifdef __GNUC__
+    int count = __builtin_popcount(value);
+    int leading_zeros = __builtin_clz(value);
+#endif
+```
+
+### 奇技淫巧分类
+
+#### 实用技巧 ✅
+- **constexpr 编译期计算**: 零运行时开销
+- **CRTP 静态多态**: 零成本抽象
+- **位运算优化**: 高效的标志位操作
+- **查表法**: 适用于有限输入空间的快速查找
+
+#### 炫技技巧 ⚡ (慎用)
+- **XOR 交换**: 面试装X，无实际性能优势
+- **Duff's Device**: 魔鬼循环展开，现代编译器更优
+- **复杂位运算**: 可读性差，维护困难
+
+#### 历史技巧 📚 (教学价值)
+保留一些过时但有教学价值的技术，用于：
+- 理解编译器优化原理
+- 学习底层计算机原理
+- 面试准备和技术讨论
+
+### 代码注释风格
+
+#### 技术说明使用中文
+- 便于理解复杂概念
+- 保持技术准确性
+- 适合中文技术团队

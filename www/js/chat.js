@@ -13,6 +13,9 @@ class ChatApp {
         this.messageHistory = {};
         this.onlineUsers = new Set();
         
+        // 为每个标签页生成唯一的会话ID
+        this.sessionId = this.generateSessionId();
+        
         // API配置
         this.apiBase = 'http://localhost:9999';
         this.wsUrl = 'ws://localhost:9999/ws';
@@ -94,9 +97,13 @@ class ChatApp {
         });
     }
 
+    generateSessionId() {
+        return 'session_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
+    }
+
     checkAuthStatus() {
-        const token = localStorage.getItem('chatToken');
-        const user = localStorage.getItem('chatUser');
+        const token = sessionStorage.getItem('chatToken_' + this.sessionId);
+        const user = sessionStorage.getItem('chatUser_' + this.sessionId);
         
         if (token && user) {
             this.authToken = token;
@@ -127,11 +134,11 @@ class ChatApp {
             if (response.ok) {
                 const data = await response.json();
                 this.authToken = data.token || 'demo-token';
-                this.currentUser = { username, id: data.userId || Date.now() };
+                this.currentUser = { username, id: data.userId || (this.sessionId + '_' + Date.now()) };
                 
-                // 保存到本地存储
-                localStorage.setItem('chatToken', this.authToken);
-                localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
+                // 保存到会话存储（标签页独立）
+                sessionStorage.setItem('chatToken_' + this.sessionId, this.authToken);
+                sessionStorage.setItem('chatUser_' + this.sessionId, JSON.stringify(this.currentUser));
                 
                 this.showChatInterface();
                 this.connectWebSocket();
@@ -139,10 +146,10 @@ class ChatApp {
                 // 如果后端还没有实现认证，使用演示模式
                 console.log('Using demo mode for login');
                 this.authToken = 'demo-token';
-                this.currentUser = { username, id: Date.now() };
+                this.currentUser = { username, id: (this.sessionId + '_' + Date.now()) };
                 
-                localStorage.setItem('chatToken', this.authToken);
-                localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
+                sessionStorage.setItem('chatToken_' + this.sessionId, this.authToken);
+                sessionStorage.setItem('chatUser_' + this.sessionId, JSON.stringify(this.currentUser));
                 
                 this.showChatInterface();
                 this.connectWebSocket();
@@ -151,7 +158,7 @@ class ChatApp {
             console.log('Login error, using demo mode:', error);
             // 演示模式
             this.authToken = 'demo-token';
-            this.currentUser = { username, id: Date.now() };
+            this.currentUser = { username, id: (this.sessionId + '_' + Date.now()) };
             
             localStorage.setItem('chatToken', this.authToken);
             localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
@@ -193,10 +200,10 @@ class ChatApp {
             if (response.ok) {
                 const data = await response.json();
                 this.authToken = data.token || 'demo-token';
-                this.currentUser = { username, email, id: data.userId || Date.now() };
+                this.currentUser = { username, email, id: data.userId || (this.sessionId + '_' + Date.now()) };
                 
-                localStorage.setItem('chatToken', this.authToken);
-                localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
+                sessionStorage.setItem('chatToken_' + this.sessionId, this.authToken);
+                sessionStorage.setItem('chatUser_' + this.sessionId, JSON.stringify(this.currentUser));
                 
                 this.showChatInterface();
                 this.connectWebSocket();
@@ -204,10 +211,10 @@ class ChatApp {
                 // 演示模式
                 console.log('Using demo mode for registration');
                 this.authToken = 'demo-token';
-                this.currentUser = { username, email, id: Date.now() };
+                this.currentUser = { username, email, id: (this.sessionId + '_' + Date.now()) };
                 
-                localStorage.setItem('chatToken', this.authToken);
-                localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
+                sessionStorage.setItem('chatToken_' + this.sessionId, this.authToken);
+                sessionStorage.setItem('chatUser_' + this.sessionId, JSON.stringify(this.currentUser));
                 
                 this.showChatInterface();
                 this.connectWebSocket();
@@ -216,7 +223,7 @@ class ChatApp {
             console.log('Registration error, using demo mode:', error);
             // 演示模式
             this.authToken = 'demo-token';
-            this.currentUser = { username, email, id: Date.now() };
+            this.currentUser = { username, email, id: (this.sessionId + '_' + Date.now()) };
             
             localStorage.setItem('chatToken', this.authToken);
             localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
@@ -234,10 +241,13 @@ class ChatApp {
     showChatInterface() {
         document.getElementById('authContainer').style.display = 'none';
         document.getElementById('chatContainer').style.display = 'flex';
-        document.getElementById('currentUser').textContent = this.currentUser.username;
+        
+        // 显示用户名和会话标识
+        const sessionLabel = this.sessionId.split('_')[1];
+        document.getElementById('currentUser').textContent = `${this.currentUser.username} (标签#${sessionLabel})`;
         
         // 显示欢迎消息
-        this.addSystemMessage(`欢迎 ${this.currentUser.username}! 🎉`);
+        this.addSystemMessage(`欢迎 ${this.currentUser.username}! 这是标签页会话 #${sessionLabel} 🎉`);
     }
 
     connectWebSocket() {
@@ -617,8 +627,8 @@ class ChatApp {
     }
 
     logout() {
-        localStorage.removeItem('chatToken');
-        localStorage.removeItem('chatUser');
+        sessionStorage.removeItem('chatToken_' + this.sessionId);
+        sessionStorage.removeItem('chatUser_' + this.sessionId);
         
         if (this.ws) {
             this.ws.close();

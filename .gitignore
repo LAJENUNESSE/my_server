@@ -56,3 +56,9 @@ server.crt
 #千问
 .qwen
 .claude
+
+# 图片文件
+img
+CLAUDE.md
+AGENTS.md
+.claude
