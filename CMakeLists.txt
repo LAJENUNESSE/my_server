@@ -1,14 +1,6 @@
-# 动态设置vcpkg工具链路径，支持CI/CD环境
+# 【终极绝招】在项目最开始就引入 vcpkg 工具链
 # 这一行必须在 project() 命令之前
-if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
-  if(DEFINED ENV{VCPKG_ROOT})
-    set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
-  elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg/scripts/buildsystems/vcpkg.cmake")
-    set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg/scripts/buildsystems/vcpkg.cmake")
-  elseif(EXISTS "/home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake")
-    set(CMAKE_TOOLCHAIN_FILE "/home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake")
-  endif()
-endif()
+set(CMAKE_TOOLCHAIN_FILE /home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake)
 
 cmake_minimum_required(VERSION 3.20)
 project(my_server CXX)
@@ -134,7 +126,7 @@ add_executable(my_server_tests
     # Phase 8 Week 9-10: Image Processing Tests
     tests/image_processing_test.cpp
     # Phase 8 Week 11-12: Real-time Preview Tests
-    # tests/realtime_image_preview_test.cpp  # 暂时禁用，需要修复构造函数问题
+    tests/realtime_image_preview_test.cpp
     tests/simple_realtime_preview_test.cpp
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】

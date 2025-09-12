@@ -674,12 +674,6 @@ int main(int argc, char *argv[])
         server.setConnectionCallback(connectionCallback);
         server.setHttpCallback(std::bind(&HttpRouter::route, &router, 
                                        std::placeholders::_1, std::placeholders::_2));
-        
-        // 设置WebSocketManager以支持WebSocket升级
-        auto webSocketManager = serviceContainer->getService<net::WebSocketManager>();
-        if (webSocketManager) {
-            server.setWebSocketManager(webSocketManager);
-        }
 
         // 配置线程池并启动服务器
         server.setThreadNum(config.getThreadNum());

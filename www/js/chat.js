@@ -12,14 +12,11 @@ class ChatApp {
         this.isConnected = false;
         this.messageHistory = {};
         this.onlineUsers = new Set();
-        
-        // 为每个标签页生成唯一的会话ID
-        this.sessionId = this.generateSessionId();
-        
+
         // API配置
         this.apiBase = 'http://localhost:9999';
         this.wsUrl = 'ws://localhost:9999/ws';
-        
+
         this.init();
     }
 
@@ -97,14 +94,10 @@ class ChatApp {
         });
     }
 
-    generateSessionId() {
-        return 'session_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
-    }
-
     checkAuthStatus() {
-        const token = sessionStorage.getItem('chatToken_' + this.sessionId);
-        const user = sessionStorage.getItem('chatUser_' + this.sessionId);
-        
+        const token = localStorage.getItem('chatToken');
+        const user = localStorage.getItem('chatUser');
+
         if (token && user) {
             this.authToken = token;
             this.currentUser = JSON.parse(user);
@@ -122,7 +115,7 @@ class ChatApp {
 
         try {
             errorDiv.textContent = '';
-            
+
             const response = await fetch(`${this.apiBase}/api/auth/login`, {
                 method: 'POST',
                 headers: {
@@ -134,23 +127,23 @@ class ChatApp {
             if (response.ok) {
                 const data = await response.json();
                 this.authToken = data.token || 'demo-token';
-                this.currentUser = { username, id: data.userId || (this.sessionId + '_' + Date.now()) };
-                
-                // 保存到会话存储（标签页独立）
-                sessionStorage.setItem('chatToken_' + this.sessionId, this.authToken);
-                sessionStorage.setItem('chatUser_' + this.sessionId, JSON.stringify(this.currentUser));
-                
+                this.currentUser = { username, id: data.userId || Date.now() };
+
+                // 保存到本地存储
+                localStorage.setItem('chatToken', this.authToken);
+                localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
+
                 this.showChatInterface();
                 this.connectWebSocket();
             } else {
                 // 如果后端还没有实现认证，使用演示模式
                 console.log('Using demo mode for login');
                 this.authToken = 'demo-token';
-                this.currentUser = { username, id: (this.sessionId + '_' + Date.now()) };
-                
-                sessionStorage.setItem('chatToken_' + this.sessionId, this.authToken);
-                sessionStorage.setItem('chatUser_' + this.sessionId, JSON.stringify(this.currentUser));
-                
+                this.currentUser = { username, id: Date.now() };
+
+                localStorage.setItem('chatToken', this.authToken);
+                localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
+
                 this.showChatInterface();
                 this.connectWebSocket();
             }
@@ -158,11 +151,11 @@ class ChatApp {
             console.log('Login error, using demo mode:', error);
             // 演示模式
             this.authToken = 'demo-token';
-            this.currentUser = { username, id: (this.sessionId + '_' + Date.now()) };
-            
+            this.currentUser = { username, id: Date.now() };
+
             localStorage.setItem('chatToken', this.authToken);
             localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
-            
+
             this.showChatInterface();
             this.connectWebSocket();
         }
@@ -188,7 +181,7 @@ class ChatApp {
 
         try {
             errorDiv.textContent = '';
-            
+
             const response = await fetch(`${this.apiBase}/api/auth/register`, {
                 method: 'POST',
                 headers: {
@@ -200,22 +193,22 @@ class ChatApp {
             if (response.ok) {
                 const data = await response.json();
                 this.authToken = data.token || 'demo-token';
-                this.currentUser = { username, email, id: data.userId || (this.sessionId + '_' + Date.now()) };
-                
-                sessionStorage.setItem('chatToken_' + this.sessionId, this.authToken);
-                sessionStorage.setItem('chatUser_' + this.sessionId, JSON.stringify(this.currentUser));
-                
+                this.currentUser = { username, email, id: data.userId || Date.now() };
+
+                localStorage.setItem('chatToken', this.authToken);
+                localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
+
                 this.showChatInterface();
                 this.connectWebSocket();
             } else {
                 // 演示模式
                 console.log('Using demo mode for registration');
                 this.authToken = 'demo-token';
-                this.currentUser = { username, email, id: (this.sessionId + '_' + Date.now()) };
-                
-                sessionStorage.setItem('chatToken_' + this.sessionId, this.authToken);
-                sessionStorage.setItem('chatUser_' + this.sessionId, JSON.stringify(this.currentUser));
-                
+                this.currentUser = { username, email, id: Date.now() };
+
+                localStorage.setItem('chatToken', this.authToken);
+                localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
+
                 this.showChatInterface();
                 this.connectWebSocket();
             }
@@ -223,11 +216,11 @@ class ChatApp {
             console.log('Registration error, using demo mode:', error);
             // 演示模式
             this.authToken = 'demo-token';
-            this.currentUser = { username, email, id: (this.sessionId + '_' + Date.now()) };
-            
+            this.currentUser = { username, email, id: Date.now() };
+
             localStorage.setItem('chatToken', this.authToken);
             localStorage.setItem('chatUser', JSON.stringify(this.currentUser));
-            
+
             this.showChatInterface();
             this.connectWebSocket();
         }
@@ -241,32 +234,28 @@ class ChatApp {
     showChatInterface() {
         document.getElementById('authContainer').style.display = 'none';
         document.getElementById('chatContainer').style.display = 'flex';
-        
-        // 显示用户名和会话标识
-        const sessionLabel = this.sessionId.split('_')[1];
-        document.getElementById('currentUser').textContent = `${this.currentUser.username} (标签#${sessionLabel})`;
-        
+        document.getElementById('currentUser').textContent = this.currentUser.username;
+
         // 显示欢迎消息
-        this.addSystemMessage(`欢迎 ${this.currentUser.username}! 这是标签页会话 #${sessionLabel} 🎉`);
+        this.addSystemMessage(`欢迎 ${this.currentUser.username}! 🎉`);
     }
 
     connectWebSocket() {
         try {
             this.updateConnectionStatus('connecting');
-            
+
             this.ws = new WebSocket(this.wsUrl);
-            
+
             this.ws.onopen = () => {
                 console.log('WebSocket connected');
                 this.isConnected = true;
                 this.updateConnectionStatus('connected');
-                
+
                 // 发送认证信息
                 this.sendWebSocketMessage({
-                    action: 'auth',
-                    userId: this.currentUser.id.toString(),
+                    type: 'auth',
                     token: this.authToken,
-                    username: this.currentUser.username
+                    user: this.currentUser
                 });
 
                 // 加入当前房间
@@ -289,7 +278,7 @@ class ChatApp {
                 console.log('WebSocket disconnected');
                 this.isConnected = false;
                 this.updateConnectionStatus('disconnected');
-                
+
                 // 尝试重连
                 setTimeout(() => {
                     if (!this.isConnected) {
@@ -306,7 +295,7 @@ class ChatApp {
         } catch (error) {
             console.error('Failed to connect WebSocket:', error);
             this.updateConnectionStatus('disconnected');
-            
+
             // 演示模式：模拟WebSocket消息
             this.startDemoMode();
         }
@@ -315,10 +304,10 @@ class ChatApp {
     startDemoMode() {
         console.log('Starting demo mode...');
         this.addSystemMessage('演示模式：WebSocket连接失败，但您仍可以体验界面功能');
-        
+
         // 模拟在线用户
         this.updateOnlineUsers(['Alice', 'Bob', 'Charlie', this.currentUser.username]);
-        
+
         // 模拟一些历史消息
         setTimeout(() => {
             this.addMessage('Alice', '大家好！👋', Date.now() - 60000);
@@ -336,30 +325,9 @@ class ChatApp {
     }
 
     handleWebSocketMessage(data) {
-        // 处理系统消息
-        if (data.type === 'system') {
-            if (data.action === 'auth_success') {
-                console.log('Authentication successful');
-                // 获取在线用户列表
-                this.sendWebSocketMessage({
-                    action: 'get_online_users'
-                });
-            } else if (data.action === 'message_ack') {
-                console.log('Message acknowledged:', data.messageId);
-            }
-            return;
-        }
-        
-        // 处理聊天消息
-        if (data.content) {
-            this.addMessage(data.senderId || 'Unknown', data.content, data.timestamp, data.room);
-            return;
-        }
-        
-        // 处理其他消息类型
         switch (data.type) {
             case 'message':
-                this.addMessage(data.sender || data.senderId, data.content, data.timestamp, data.room);
+                this.addMessage(data.sender, data.content, data.timestamp, data.room);
                 break;
             case 'user_joined':
                 this.addSystemMessage(`${data.username} 加入了聊天室`);
@@ -386,22 +354,18 @@ class ChatApp {
     sendMessage() {
         const input = document.getElementById('messageInput');
         const content = input.value.trim();
-        
+
         if (!content) return;
 
         const message = {
-            action: 'chat',
-            message: {
-                content: content,
-                room: this.currentRoom,
-                type: 0,  // 0 = text message
-                receiverId: 'broadcast'  // 特殊标记，表示广播到房间
-            },
+            type: 'message',
+            content: content,
+            room: this.currentRoom,
             timestamp: Date.now()
         };
 
         this.sendWebSocketMessage(message);
-        
+
         // 在演示模式下立即显示消息
         if (!this.isConnected) {
             this.addMessage(this.currentUser.username, content, Date.now(), this.currentRoom, true);
@@ -502,9 +466,9 @@ class ChatApp {
     updateOnlineUsersList() {
         const onlineUsersContainer = document.getElementById('onlineUsers');
         const onlineCountSpan = document.getElementById('onlineCount');
-        
+
         onlineCountSpan.textContent = this.onlineUsers.size;
-        
+
         onlineUsersContainer.innerHTML = '';
         this.onlineUsers.forEach(username => {
             const userDiv = document.createElement('div');
@@ -566,7 +530,7 @@ class ChatApp {
 
             if (response.ok) {
                 const data = await response.json();
-                
+
                 // 发送文件消息
                 const message = {
                     type: 'file',
@@ -593,7 +557,7 @@ class ChatApp {
         // 简单的表情符号插入
         const emojis = ['😀', '😂', '😍', '🤔', '👍', '❤️', '🎉', '🔥'];
         const input = document.getElementById('messageInput');
-        
+
         const emoji = emojis[Math.floor(Math.random() * emojis.length)];
         input.value += emoji;
         input.focus();
@@ -605,14 +569,14 @@ class ChatApp {
             const audioContext = new (window.AudioContext || window.webkitAudioContext)();
             const oscillator = audioContext.createOscillator();
             const gainNode = audioContext.createGain();
-            
+
             oscillator.connect(gainNode);
             gainNode.connect(audioContext.destination);
-            
+
             oscillator.frequency.value = 800;
             gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
             gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
-            
+
             oscillator.start(audioContext.currentTime);
             oscillator.stop(audioContext.currentTime + 0.1);
         }
@@ -627,30 +591,30 @@ class ChatApp {
     }
 
     logout() {
-        sessionStorage.removeItem('chatToken_' + this.sessionId);
-        sessionStorage.removeItem('chatUser_' + this.sessionId);
-        
+        localStorage.removeItem('chatToken');
+        localStorage.removeItem('chatUser');
+
         if (this.ws) {
             this.ws.close();
         }
-        
+
         this.authToken = null;
         this.currentUser = null;
         this.isConnected = false;
-        
+
         this.showAuthInterface();
     }
 
     saveSettings() {
         const theme = document.getElementById('theme').value;
         const fontSize = document.getElementById('fontSize').value;
-        
+
         document.body.className = theme === 'dark' ? 'dark' : '';
         document.body.style.fontSize = fontSize === 'large' ? '18px' : fontSize === 'small' ? '14px' : '16px';
-        
+
         localStorage.setItem('chatTheme', theme);
         localStorage.setItem('chatFontSize', fontSize);
-        
+
         this.closeModal('settingsModal');
     }
 
@@ -673,7 +637,7 @@ class ChatApp {
 
         this.sendWebSocketMessage(roomData);
         this.closeModal('createRoomModal');
-        
+
         // 清空表单
         document.getElementById('roomName').value = '';
         document.getElementById('roomDescription').value = '';
@@ -685,16 +649,16 @@ class ChatApp {
         const roomDiv = document.createElement('div');
         roomDiv.className = 'room-item';
         roomDiv.dataset.room = room.id;
-        
+
         roomDiv.innerHTML = `
             <span class="room-name"># ${room.name}</span>
             <span class="unread-count" style="display: none;">0</span>
         `;
-        
+
         roomDiv.addEventListener('click', () => {
             this.switchRoom(room.id);
         });
-        
+
         roomList.appendChild(roomDiv);
     }
 }
@@ -703,7 +667,7 @@ class ChatApp {
 function switchTab(tabName) {
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
     document.querySelectorAll('.auth-form').forEach(form => form.classList.remove('active'));
-    
+
     document.getElementById(tabName + 'Tab').classList.add('active');
     document.getElementById(tabName + 'Form').classList.add('active');
 }
@@ -723,14 +687,14 @@ function createRoom() {
 // 初始化应用
 document.addEventListener('DOMContentLoaded', () => {
     window.chatApp = new ChatApp();
-    
+
     // 加载保存的设置
     const savedTheme = localStorage.getItem('chatTheme') || 'light';
     const savedFontSize = localStorage.getItem('chatFontSize') || 'medium';
-    
+
     document.getElementById('theme').value = savedTheme;
     document.getElementById('fontSize').value = savedFontSize;
-    
+
     document.body.className = savedTheme === 'dark' ? 'dark' : '';
     document.body.style.fontSize = savedFontSize === 'large' ? '18px' : savedFontSize === 'small' ? '14px' : '16px';
 });
