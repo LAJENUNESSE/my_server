@@ -52,13 +52,19 @@ struct ChatMessage {
  */
 struct ChatUserConnection {
     std::string userId;
+    std::string displayName;
     std::shared_ptr<net::WebSocketConnection> wsConnection;
     std::chrono::steady_clock::time_point lastHeartbeat;
     bool isOnline;
     
-    ChatUserConnection(const std::string& uid, std::shared_ptr<net::WebSocketConnection> conn)
-        : userId(uid), wsConnection(conn), 
-          lastHeartbeat(std::chrono::steady_clock::now()), isOnline(true) {}
+    ChatUserConnection(const std::string& uid,
+                       std::shared_ptr<net::WebSocketConnection> conn,
+                       const std::string& name = "")
+        : userId(uid),
+          displayName(name.empty() ? uid : name),
+          wsConnection(conn),
+          lastHeartbeat(std::chrono::steady_clock::now()),
+          isOnline(true) {}
 };
 
 /**
@@ -101,7 +107,8 @@ public:
      * @return 是否成功
      */
     bool registerUserConnection(const std::string& userId,
-                                std::shared_ptr<net::WebSocketConnection> connection);
+                                std::shared_ptr<net::WebSocketConnection> connection,
+                                const std::string& displayName = "");
 
     /**
      * @brief 注销用户连接

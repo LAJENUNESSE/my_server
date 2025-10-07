@@ -61,8 +61,14 @@ make -j$(nproc)
 # 运行测试
 ./my_server_tests
 
-# 启动服务器
-./my_server_app
+# 启动服务器（推荐从仓库根目录运行）
+cd .. && ./build/my_server_app
+
+# 也可在 build/ 目录运行（已自动探测静态目录）
+# cd build && ./my_server_app
+
+# 如需覆盖静态目录
+# WEB_ROOT=/absolute/path/to/www ./build/my_server_app
 ```
 
 ### Docker 部署

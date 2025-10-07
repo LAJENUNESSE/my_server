@@ -93,12 +93,15 @@ cp build/server.json .  # 复制配置文件
 {
     "port": 9999,
     "thread_num": 4,
+    "web_root": "www",
     "rate_limit": {
         "capacity": 10.0,
         "rate": 1.0
     }
 }
 ```
+
+- `web_root`: 静态资源根目录（可相对或绝对路径），默认 `www`。
 
 ### 验证运行
 ```bash
@@ -108,6 +111,15 @@ curl http://localhost:9999/health
 # 测试聊天页面
 curl http://localhost:9999/chat.html
 ```
+
+### 静态资源目录解析顺序（自动探测）
+- 环境变量 `WEB_ROOT`（最高优先级），示例：`WEB_ROOT=/opt/site ./build/my_server_app`
+- 配置项 `web_root`（相对路径按当前工作目录解析）
+- 当前工作目录下的 `www/`
+- 可执行文件目录的上一级 `../www`
+- 回退到配置值或默认值 `www`
+
+说明：推荐从仓库根目录运行（`./build/my_server_app`）。若必须在 `build/` 内运行，自动探测会定位到上级的 `www/`，也可用 `WEB_ROOT` 显式覆盖。
 
 ## 🧪 测试指南
 
@@ -161,9 +173,12 @@ make -j2  # 或者 make -j1
 
 **Q: 服务器启动后访问 404**
 ```bash
-A: 确保从项目根目录启动，而不是 build 目录
-cd /path/to/my_server  # 项目根目录
-./build/my_server_app
+A: 现在已支持自动探测静态目录，通常在 build/ 内运行也可正常访问。
+推荐做法：从项目根目录运行
+cd /path/to/my_server && ./build/my_server_app
+
+若自定义目录或遇到路径异常，可显式指定：
+WEB_ROOT=/absolute/path/to/www ./build/my_server_app
 ```
 
 **Q: WebSocket 连接失败**

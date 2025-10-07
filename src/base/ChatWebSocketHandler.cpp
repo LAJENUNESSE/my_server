@@ -102,23 +102,34 @@ void ChatWebSocketHandler::setWebSocketManager(std::shared_ptr<net::WebSocketMan
 }
 
 bool ChatWebSocketHandler::registerUserConnection(const std::string& userId,
-                                                  std::shared_ptr<net::WebSocketConnection> connection) {
+                                                  std::shared_ptr<net::WebSocketConnection> connection,
+                                                  const std::string& displayName) {
     std::lock_guard<std::mutex> lock(connectionsMutex_);
 
     const std::string connId = connection->getId();
     auto& perUser = userConnections_[userId];
+    const std::string resolvedDisplayName = displayName.empty() ? userId : displayName;
 
     // 避免重复注册同一连接
-    if (perUser.find(connId) == perUser.end()) {
-        perUser[connId] = std::make_unique<ChatUserConnection>(userId, connection);
-        connectionToUser_[connId] = userId;
+    auto existing = perUser.find(connId);
+    if (existing == perUser.end()) {
+        perUser[connId] = std::make_unique<ChatUserConnection>(userId, connection, resolvedDisplayName);
+    } else if (existing->second) {
+        existing->second->wsConnection = connection;
+        existing->second->displayName = resolvedDisplayName;
+        existing->second->isOnline = true;
+        existing->second->lastHeartbeat = std::chrono::steady_clock::now();
+    } else {
+        perUser[connId] = std::make_unique<ChatUserConnection>(userId, connection, resolvedDisplayName);
     }
+    connectionToUser_[connId] = userId;
 
     size_t userConnCount = perUser.size();
 
     LOG_INFO_JSON("User connection registered", {
         {"userId", userId},
         {"connectionId", connId},
+        {"displayName", resolvedDisplayName},
         {"userConnectionCount", userConnCount}
     });
 
@@ -177,8 +188,36 @@ bool ChatWebSocketHandler::sendMessageToUser(const std::string& targetUserId, co
         return false;
     }
 
-    nlohmann::json msgJson = message.toJson();
-    std::string messageText = msgJson.dump();
+    std::string senderName = message.senderId;
+    std::string room = "general";
+    if (message.metadata.is_object()) {
+        auto nameIt = message.metadata.find("senderName");
+        if (nameIt != message.metadata.end() && nameIt->is_string()) {
+            senderName = nameIt->get<std::string>();
+        }
+        auto roomIt = message.metadata.find("room");
+        if (roomIt != message.metadata.end() && roomIt->is_string()) {
+            room = roomIt->get<std::string>();
+        }
+    }
+
+    nlohmann::json msgJson;
+    msgJson["type"] = "message";
+    msgJson["senderId"] = message.senderId;
+    msgJson["sender"] = senderName;
+    msgJson["receiverId"] = targetUserId;
+    msgJson["content"] = message.content;
+    msgJson["timestamp"] = message.timestamp;
+    msgJson["messageId"] = message.messageId;
+    msgJson["room"] = room;
+    if (!message.conversationId.empty()) {
+        msgJson["conversationId"] = message.conversationId;
+    }
+    if (message.metadata.is_object() && !message.metadata.empty()) {
+        msgJson["metadata"] = message.metadata;
+    }
+
+    const std::string messageText = msgJson.dump();
 
     int sentCount = 0;
     for (const auto& kv : it->second) {
@@ -194,7 +233,8 @@ bool ChatWebSocketHandler::sendMessageToUser(const std::string& targetUserId, co
         {"targetUserId", targetUserId},
         {"messageId", message.messageId},
         {"sentConnections", sentCount},
-        {"messageSize", messageText.size()}
+        {"messageSize", messageText.size()},
+        {"room", room}
     });
 
     return sentCount > 0;
@@ -310,7 +350,15 @@ void ChatWebSocketHandler::onMessageReceived(std::shared_ptr<net::WebSocketConne
         nlohmann::json messageJson = nlohmann::json::parse(messageText);
         
         std::string action = messageJson.value("action", "");
-        
+        if (action.empty()) {
+            std::string type = messageJson.value("type", "");
+            if (type == "message") {
+                action = "chat";
+            } else {
+                action = type;
+            }
+        }
+
         LOG_INFO_JSON("Processing WebSocket action", {
             {"connectionId", connection->getId()},
             {"action", action}
@@ -415,17 +463,87 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
                                              const std::string& senderConnectionId,
                                              const nlohmann::json& messageJson) {
     try {
-        ChatMessage chatMsg = ChatMessage::fromJson(messageJson["message"]);
-        chatMsg.senderId = senderId; // 确保发送者ID正确
-        
-        // 生成消息ID和时间戳
+        const bool hasWrappedMessage = messageJson.contains("message") && messageJson["message"].is_object();
+        nlohmann::json normalizedMessage = hasWrappedMessage ? messageJson["message"] : messageJson;
+
+        if (normalizedMessage.contains("type") && !normalizedMessage["type"].is_number_integer()) {
+            normalizedMessage.erase("type");
+        }
+
+        auto tsIt = normalizedMessage.find("timestamp");
+        if (tsIt != normalizedMessage.end()) {
+            if (tsIt->is_number_unsigned()) {
+                normalizedMessage["timestamp"] = std::to_string(tsIt->get<unsigned long long>());
+            } else if (tsIt->is_number_integer()) {
+                normalizedMessage["timestamp"] = std::to_string(tsIt->get<long long>());
+            } else if (tsIt->is_number_float()) {
+                normalizedMessage["timestamp"] = std::to_string(tsIt->get<double>());
+            } else if (!tsIt->is_string()) {
+                normalizedMessage.erase("timestamp");
+            }
+        }
+
+        ChatMessage chatMsg = ChatMessage::fromJson(normalizedMessage);
+        chatMsg.senderId = senderId;
+
+        if (!chatMsg.metadata.is_object()) {
+            chatMsg.metadata = nlohmann::json::object();
+        }
+
+        if (chatMsg.content.empty()) {
+            if (normalizedMessage.contains("content") && normalizedMessage["content"].is_string()) {
+                chatMsg.content = normalizedMessage["content"].get<std::string>();
+            } else if (messageJson.contains("content") && messageJson["content"].is_string()) {
+                chatMsg.content = messageJson["content"].get<std::string>();
+            }
+        }
+
+        if (chatMsg.receiverId.empty() && normalizedMessage.contains("receiverId") && normalizedMessage["receiverId"].is_string()) {
+            chatMsg.receiverId = normalizedMessage["receiverId"].get<std::string>();
+        }
+
+        std::string room = "general";
+        if (normalizedMessage.contains("room") && normalizedMessage["room"].is_string()) {
+            room = normalizedMessage["room"].get<std::string>();
+        } else if (messageJson.contains("room") && messageJson["room"].is_string()) {
+            room = messageJson["room"].get<std::string>();
+        }
+        if (room.empty()) {
+            room = "general";
+        }
+        chatMsg.metadata["room"] = room;
+        if (chatMsg.conversationId.empty()) {
+            chatMsg.conversationId = room;
+        }
+
+        auto resolveDisplayName = [this](const std::string& uid, const std::string& connId) -> std::string {
+            std::lock_guard<std::mutex> lock(connectionsMutex_);
+            auto userIt = userConnections_.find(uid);
+            if (userIt != userConnections_.end()) {
+                if (!connId.empty()) {
+                    auto connIt = userIt->second.find(connId);
+                    if (connIt != userIt->second.end() && connIt->second && !connIt->second->displayName.empty()) {
+                        return connIt->second->displayName;
+                    }
+                }
+                for (const auto& entry : userIt->second) {
+                    if (entry.second && !entry.second->displayName.empty()) {
+                        return entry.second->displayName;
+                    }
+                }
+            }
+            return uid;
+        };
+
+        std::string senderDisplayName = resolveDisplayName(senderId, senderConnectionId);
+        chatMsg.metadata["senderName"] = senderDisplayName;
+
         if (chatMsg.messageId.empty()) {
-            // 生成唯一消息ID
             auto now = std::chrono::system_clock::now();
             auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
             chatMsg.messageId = senderId + "_" + std::to_string(timestamp);
         }
-        
+
         if (chatMsg.timestamp.empty()) {
             auto now = std::chrono::system_clock::now();
             auto time_t = std::chrono::system_clock::to_time_t(now);
@@ -433,33 +551,44 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
             ss << std::put_time(std::gmtime(&time_t), "%Y-%m-%dT%H:%M:%SZ");
             chatMsg.timestamp = ss.str();
         }
-        
+
         LOG_INFO_JSON("Processing chat message", {
             {"senderId", senderId},
+            {"senderDisplayName", senderDisplayName},
             {"receiverId", chatMsg.receiverId},
             {"messageId", chatMsg.messageId},
-            {"messageType", static_cast<int>(chatMsg.type)}
+            {"messageType", static_cast<int>(chatMsg.type)},
+            {"room", room}
         });
-        
-        // 检查是否是广播消息（发送到房间/大厅）
+
         if (chatMsg.receiverId == "broadcast" || chatMsg.receiverId.empty()) {
-            // 构建广播消息
             nlohmann::json broadcastMsg;
+            broadcastMsg["type"] = "message";
             broadcastMsg["senderId"] = senderId;
+            broadcastMsg["sender"] = senderDisplayName;
             broadcastMsg["content"] = chatMsg.content;
             broadcastMsg["timestamp"] = chatMsg.timestamp;
             broadcastMsg["messageId"] = chatMsg.messageId;
-            broadcastMsg["room"] = messageJson["message"].value("room", "general");
-            
+            broadcastMsg["room"] = room;
+            broadcastMsg["receiverId"] = "broadcast";
+            if (!chatMsg.conversationId.empty()) {
+                broadcastMsg["conversationId"] = chatMsg.conversationId;
+            }
+            if (chatMsg.metadata.is_object() && !chatMsg.metadata.empty()) {
+                broadcastMsg["metadata"] = chatMsg.metadata;
+            }
+
+            const std::string broadcastPayload = broadcastMsg.dump();
+
             int successCount = 0;
             int totalOnlineUsers = 0;
-            
-            // 一次性获取锁，避免死锁
+
             {
                 std::lock_guard<std::mutex> lock(connectionsMutex_);
 
                 LOG_INFO_JSON("Broadcasting message to all users", {
                     {"senderId", senderId},
+                    {"room", room},
                     {"totalUsers", userConnections_.size()},
                     {"messageContent", chatMsg.content}
                 });
@@ -473,7 +602,7 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
                         const auto& uconn = ck.second;
                         if (!uconn || !uconn->isOnline || !uconn->wsConnection) continue;
                         anyOnline = true;
-                        bool sent = uconn->wsConnection->sendText(broadcastMsg.dump());
+                        bool sent = uconn->wsConnection->sendText(broadcastPayload);
                         if (sent) {
                             successCount++;
                             LOG_DEBUG_JSON("Message sent to connection", {
@@ -490,27 +619,27 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
                     if (anyOnline) ++totalOnlineUsers;
                 }
             }
-            
+
             LOG_INFO_JSON("Message broadcast completed", {
                 {"senderId", senderId},
                 {"messageId", chatMsg.messageId},
                 {"totalOnlineUsers", totalOnlineUsers},
-                {"successCount", successCount}
+                {"successCount", successCount},
+                {"room", room}
             });
-            
-            // 发送确认给发送者
+
             nlohmann::json ack;
             ack["type"] = "system";
             ack["action"] = "message_ack";
             ack["messageId"] = chatMsg.messageId;
             ack["delivered"] = successCount > 0;
-            
+            ack["room"] = room;
+
             {
                 std::lock_guard<std::mutex> lock(connectionsMutex_);
                 auto cui = connectionToUser_.find(senderConnectionId);
                 if (cui != connectionToUser_.end()) {
-                    // 直接给该连接回执
-                    auto userIt = userConnections_.find(senderId);
+                    auto userIt = userConnections_.find(cui->second);
                     if (userIt != userConnections_.end()) {
                         auto connIt = userIt->second.find(senderConnectionId);
                         if (connIt != userIt->second.end() && connIt->second && connIt->second->wsConnection) {
@@ -520,27 +649,29 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
                 }
             }
         } else {
-            // 点对点消息
             bool sent = sendMessageToUser(chatMsg.receiverId, chatMsg);
-            
-            // 发送确认给发送者
+
             nlohmann::json ack;
             ack["type"] = "system";
             ack["action"] = "message_ack";
             ack["messageId"] = chatMsg.messageId;
             ack["delivered"] = sent;
+            ack["room"] = room;
             {
                 std::lock_guard<std::mutex> lock(connectionsMutex_);
-                auto userIt = userConnections_.find(senderId);
-                if (userIt != userConnections_.end()) {
-                    auto connIt = userIt->second.find(senderConnectionId);
-                    if (connIt != userIt->second.end() && connIt->second && connIt->second->wsConnection) {
-                        connIt->second->wsConnection->sendText(ack.dump());
+                auto cui = connectionToUser_.find(senderConnectionId);
+                if (cui != connectionToUser_.end()) {
+                    auto userIt = userConnections_.find(cui->second);
+                    if (userIt != userConnections_.end()) {
+                        auto connIt = userIt->second.find(senderConnectionId);
+                        if (connIt != userIt->second.end() && connIt->second && connIt->second->wsConnection) {
+                            connIt->second->wsConnection->sendText(ack.dump());
+                        }
                     }
                 }
             }
         }
-        
+
     } catch (const std::exception& e) {
         LOG_ERROR_JSON("Failed to handle chat message", {
             {"senderId", senderId},
@@ -571,7 +702,42 @@ void ChatWebSocketHandler::handleHeartbeat(const std::string& userId, const std:
 void ChatWebSocketHandler::handleUserAuth(std::shared_ptr<net::WebSocketConnection> connection, 
                                           const nlohmann::json& authData) {
     std::string userId = authData.value("userId", "");
+    std::string displayName = authData.value("displayName", "");
     std::string token = authData.value("token", "");
+    if (displayName.empty()) {
+        displayName = authData.value("username", "");
+    }
+    
+    if (authData.contains("user") && authData["user"].is_object()) {
+        const auto& userObj = authData["user"];
+        if (userId.empty() && userObj.contains("id")) {
+            const auto& idNode = userObj["id"];
+            if (idNode.is_string()) {
+                userId = idNode.get<std::string>();
+            } else if (idNode.is_number_unsigned()) {
+                userId = std::to_string(idNode.get<unsigned long long>());
+            } else if (idNode.is_number_integer()) {
+                userId = std::to_string(idNode.get<long long>());
+            }
+        }
+        if (displayName.empty()) {
+            if (userObj.contains("username") && userObj["username"].is_string()) {
+                displayName = userObj["username"].get<std::string>();
+            } else if (userObj.contains("name") && userObj["name"].is_string()) {
+                displayName = userObj["name"].get<std::string>();
+            }
+        }
+        if (userId.empty() && userObj.contains("username") && userObj["username"].is_string()) {
+            userId = userObj["username"].get<std::string>();
+        }
+    }
+    
+    if (userId.empty() && !displayName.empty()) {
+        userId = displayName;
+    }
+    if (displayName.empty()) {
+        displayName = userId;
+    }
     
     if (userId.empty()) {
         LOG_WARN_JSON("Authentication failed: missing userId", {
@@ -589,24 +755,27 @@ void ChatWebSocketHandler::handleUserAuth(std::shared_ptr<net::WebSocketConnecti
     // TODO: 验证token的合法性（这里暂时简化，实际应该调用认证服务）
     
     // 注册用户连接
-    bool success = registerUserConnection(userId, connection);
+    bool success = registerUserConnection(userId, connection, displayName);
     
     nlohmann::json response;
     response["type"] = "system";
     response["action"] = success ? "auth_success" : "auth_failed";
     response["userId"] = userId;
+    response["displayName"] = displayName;
     
     if (success) {
         response["message"] = "Authentication successful";
         LOG_INFO_JSON("User authenticated successfully", {
             {"userId", userId},
-            {"connectionId", connection->getId()}
+            {"connectionId", connection->getId()},
+            {"displayName", displayName}
         });
     } else {
         response["message"] = "Authentication failed";
         LOG_WARN_JSON("User authentication failed", {
             {"userId", userId},
-            {"connectionId", connection->getId()}
+            {"connectionId", connection->getId()},
+            {"displayName", displayName}
         });
     }
     

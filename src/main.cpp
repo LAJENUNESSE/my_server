@@ -27,6 +27,9 @@
 #include <functional>
 #include <memory>
 #include <fstream>
+#include <vector>
+#include <filesystem>
+#include <cstdlib>
 
 // =================================================================
 // Service Setup and Initialization
@@ -334,6 +337,84 @@ void serveStaticFile(const std::string& webRoot, const HttpRequest& req, HttpRes
 }
 
 
+// 自动探测静态资源根目录
+static std::string determineWebRoot(const Config& config) {
+    namespace fs = std::filesystem;
+
+    auto isValidDir = [](const fs::path& dir) -> bool {
+        std::error_code ec;
+        if (!fs::exists(dir, ec) || !fs::is_directory(dir, ec)) return false;
+        // 允许没有 index.html 的目录，但更偏好包含 index.html
+        return true;
+    };
+
+    auto hasIndex = [](const fs::path& dir) -> bool {
+        std::error_code ec;
+        return fs::exists(dir / "index.html", ec);
+    };
+
+    std::vector<fs::path> candidates;
+
+    // 1) 环境变量覆盖
+    if (const char* env = std::getenv("WEB_ROOT"); env && *env) {
+        candidates.emplace_back(fs::path(env));
+    }
+
+    // 2) 配置项 web_root
+    std::string cfgRoot = config.getWebRoot();
+    if (!cfgRoot.empty()) {
+        fs::path p(cfgRoot);
+        // 按照相对/绝对两种情况加入候选
+        if (p.is_absolute()) {
+            candidates.emplace_back(p);
+        } else {
+            // 相对当前工作目录
+            candidates.emplace_back(fs::current_path() / p);
+        }
+    }
+
+    // 3) cwd/www
+    candidates.emplace_back(fs::current_path() / "www");
+
+    // 4) <可执行文件目录>/../www
+    try {
+        fs::path exe = fs::canonical("/proc/self/exe");
+        fs::path exeDir = exe.parent_path();
+        candidates.emplace_back(exeDir.parent_path() / "www");
+    } catch (...) {
+        // 忽略异常，继续使用其他候选项
+    }
+
+    // 去重（保留顺序）
+    std::vector<fs::path> unique;
+    for (const auto& c : candidates) {
+        bool dup = false;
+        for (const auto& u : unique) {
+            if (fs::weakly_canonical(c) == fs::weakly_canonical(u)) { dup = true; break; }
+        }
+        if (!dup) unique.push_back(c);
+    }
+
+    // 优先选择存在且包含 index.html 的目录
+    for (const auto& d : unique) {
+        if (isValidDir(d) && hasIndex(d)) {
+            spdlog::info("Using web root: {}", d.string());
+            return d.string();
+        }
+    }
+    // 次优选择存在的目录
+    for (const auto& d : unique) {
+        if (isValidDir(d)) {
+            spdlog::warn("Using web root without index.html: {}", d.string());
+            return d.string();
+        }
+    }
+    // 最后 fallback 到配置值或默认值（不检查存在性）
+    spdlog::warn("No valid web root found, falling back to: {}", cfgRoot.empty() ? std::string("www") : cfgRoot);
+    return cfgRoot.empty() ? std::string("www") : cfgRoot;
+}
+
+
 /**
  * @brief 配置HTTP路由
  * @param router HTTP路由器
@@ -484,10 +565,13 @@ void setupRoutes(HttpRouter& router,
         ));
 
     // 静态文件通配符路由 (必须在所有其他精确路由之后)
+    // 选择静态目录（支持环境变量/配置/自动探测）
+    const std::string webRoot = determineWebRoot(Config::instance());
+
     router.setWildcardHandler(
         wrapWithCompressionAndMetrics(compressionMiddleware, metricsMiddleware,
-            [](const HttpRequest& req, HttpResponse* resp) {
-                serveStaticFile("www", req, resp);
+            [webRoot](const HttpRequest& req, HttpResponse* resp) {
+                serveStaticFile(webRoot, req, resp);
             }
         )
     );

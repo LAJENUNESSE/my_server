@@ -102,6 +102,12 @@ public:
         return data_.value("rate_limit", nlohmann::json::object()).value("rate", 5.0);
     }
 
+    // 获取静态资源根目录（默认 "www"）
+    std::string getWebRoot() const
+    {
+        return data_.value("web_root", std::string("www"));
+    }
+
     /**
      * @brief 获取数据库配置
      * @return 数据库配置的JSON对象
@@ -187,6 +193,17 @@ private:
                         spdlog::error("Invalid rate_limit.rate value: {}. Must be positive number", rate.dump());
                         return false;
                     }
+                }
+            }
+
+            // 验证静态目录配置
+            if (config.contains("web_root"))
+            {
+                auto webRoot = config["web_root"];
+                if (!webRoot.is_string())
+                {
+                    spdlog::error("web_root must be a string path");
+                    return false;
                 }
             }
 

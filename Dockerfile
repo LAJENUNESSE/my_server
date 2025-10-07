@@ -4,7 +4,7 @@
 
 # 第一阶段：构建阶段 (Build Stage)
 # 使用包含完整编译工具链的镜像
-FROM ubuntu:22.04 AS builder
+FROM ubuntu:24.04 AS builder
 
 # 设置环境变量避免交互式安装
 ENV DEBIAN_FRONTEND=noninteractive

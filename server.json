@@ -1,6 +1,7 @@
 {
     "port": 9999,
     "thread_num": 4,
+    "web_root": "www",
     "rate_limit": {
         "capacity": 10.0,
         "rate": 1.0
