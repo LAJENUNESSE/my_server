@@ -1,7 +1,3 @@
-# 【终极绝招】在项目最开始就引入 vcpkg 工具链
-# 这一行必须在 project() 命令之前
-set(CMAKE_TOOLCHAIN_FILE /home/lajenunesse/vcpkg/scripts/buildsystems/vcpkg.cmake)
-
 cmake_minimum_required(VERSION 3.20)
 project(my_server CXX)
 
