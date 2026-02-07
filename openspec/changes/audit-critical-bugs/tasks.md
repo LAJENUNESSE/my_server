@@ -2,34 +2,45 @@
 
 ## Phase 1: Critical Bug Fixes (优先级: P0)
 
-### 1.1 SQL 参数绑定修复
+### 1.1 SQL 参数绑定修复 ✅
 **文件**: `src/base/ChatMessageService.cpp:460`
 **问题**: SQL 参数定义但未绑定
 **任务**:
-- [ ] 修改 `saveMessageToDatabase()` 方法，正确绑定 SQL 参数
-- [ ] 使用参数化查询传递 message 数据
-- [ ] 添加错误处理
+- [x] 修改 `saveMessageToDatabase()` 方法，正确绑定 SQL 参数
+- [x] 使用参数化查询传递 message 数据
+- [x] 添加错误处理
 **验证**: 单元测试验证消息能正确保存到数据库
-**预估**: 2 小时
+**实际修改**:
+- 添加 `DatabaseService::executeUpdate(sql, params)` 支持参数化查询
+- 添加 `DatabaseConnection::execParams` 使用 pqxx::exec_params
+- 修复 `ChatMessageService::saveMessageToDatabase` 正确绑定 8 个参数
+- 添加 databaseService_ 空指针检查
+**提交**: c3e02e4
 
-### 1.2 空指针检查 - ChatMessageService
+### 1.2 空指针检查 - ChatMessageService ✅
 **文件**: `src/base/ChatMessageService.cpp:83,269`
 **问题**: `webSocketHandler_->isUserOnline()` 调用前无空指针检查
 **任务**:
-- [ ] 在调用 `isUserOnline` 前添加空指针检查
-- [ ] 在调用 `sendMessageToUser` 前添加空指针检查
-- [ ] 在 `getUnreadMessageCount` 和 `getServiceStats` 中添加空指针检查
+- [x] 在调用 `isUserOnline` 前添加空指针检查 (line 83)
+- [x] 在调用 `sendMessageToUser` 前添加空指针检查 (line 84)
+- [x] 在 `getUnreadMessageCount` 中添加 databaseService_ 空指针检查
+- [x] 在 `getServiceStats` 中添加 databaseService_ 和 webSocketHandler_ 空指针检查
+- [x] 在 `getUserConversations` 中添加 webSocketHandler_ 空指针检查 (line 269)
 **验证**: 构造 nullptr 场景，验证不崩溃
-**预估**: 1.5 小时
+**提交**: 1ba72d0
 
-### 1.3 构造函数依赖检查
+### 1.3 构造函数依赖检查 ✅
 **文件**: `src/base/GroupChatService.cpp:66`
 **问题**: 依赖在初始化前被使用
 **任务**:
-- [ ] 重构构造函数，在初始化前验证所有依赖非空
-- [ ] 如果依赖为空，抛出异常或返回错误
+- [x] 重构构造函数，在初始化前验证所有依赖非空
+- [x] 如果依赖为空，抛出 std::invalid_argument 异常
 **验证**: 单元测试验证空依赖正确处理
-**预估**: 1 小时
+**实际修改**:
+- 在构造函数中立即验证 databaseService_, chatMessageService_, webSocketHandler_ 非空
+- 使用 std::move 优化 shared_ptr 传递
+- 快速失败模式：构造时即验证，而非推迟到 initialize()
+**提交**: 97c5d24
 
 ### 1.4 竞态条件修复
 **文件**: `src/base/ChatWebSocketHandler.cpp:391-405`
