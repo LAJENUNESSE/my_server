@@ -1,3 +1,6 @@
 {
-  "preferredEditor": "vscode"
+  "general": {
+    "preferredEditor": "vscode"
+  },
+  "$version": 2
 }

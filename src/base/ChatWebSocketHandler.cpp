@@ -5,6 +5,9 @@
 #include <iomanip>
 #include <chrono>
 #include <random>
+#include <tuple>
+#include <algorithm>
+#include <unordered_set>
 
 namespace chat {
 
@@ -123,6 +126,9 @@ bool ChatWebSocketHandler::registerUserConnection(const std::string& userId,
         perUser[connId] = std::make_unique<ChatUserConnection>(userId, connection, resolvedDisplayName);
     }
     connectionToUser_[connId] = userId;
+    if (connectionRooms_.find(connId) == connectionRooms_.end()) {
+        connectionRooms_[connId] = "general";
+    }
 
     size_t userConnCount = perUser.size();
 
@@ -174,6 +180,7 @@ void ChatWebSocketHandler::unregisterConnection(const std::string& connectionId)
             {"connectionId", connectionId}
         });
     }
+    connectionRooms_.erase(connectionId);
 }
 
 bool ChatWebSocketHandler::sendMessageToUser(const std::string& targetUserId, const ChatMessage& message) {
@@ -395,6 +402,26 @@ void ChatWebSocketHandler::onMessageReceived(std::shared_ptr<net::WebSocketConne
                     {"totalAuthenticatedUsers", connectionToUser_.size()}
                 });
             }
+        } else if (action == "join_room") {
+            std::string room = messageJson.value("room", "general");
+            if (room.empty()) {
+                room = "general";
+            }
+            {
+                std::lock_guard<std::mutex> lock(connectionsMutex_);
+                connectionRooms_[connection->getId()] = room;
+            }
+
+            nlohmann::json response = {
+                {"type", "system"},
+                {"action", "room_joined"},
+                {"room", room}
+            };
+            connection->sendText(response.dump());
+            LOG_INFO_JSON("Connection joined room", {
+                {"connectionId", connection->getId()},
+                {"room", room}
+            });
         } else if (action == "get_online_users") {
             std::vector<std::string> users = getOnlineUsers();
             nlohmann::json resp = {
@@ -422,6 +449,7 @@ void ChatWebSocketHandler::onMessageReceived(std::shared_ptr<net::WebSocketConne
 void ChatWebSocketHandler::onConnectionClose(std::shared_ptr<net::WebSocketConnection> connection, 
                                              net::WebSocketCloseCode closeCode, const std::string& reason) {
     std::string userId;
+    std::string displayName;
     
     // 先查找用户ID
     {
@@ -429,6 +457,13 @@ void ChatWebSocketHandler::onConnectionClose(std::shared_ptr<net::WebSocketConne
         auto it = connectionToUser_.find(connection->getId());
         if (it != connectionToUser_.end()) {
             userId = it->second;
+            auto uit = userConnections_.find(userId);
+            if (uit != userConnections_.end()) {
+                auto cit = uit->second.find(connection->getId());
+                if (cit != uit->second.end() && cit->second) {
+                    displayName = cit->second->displayName;
+                }
+            }
         }
     }
     
@@ -442,6 +477,8 @@ void ChatWebSocketHandler::onConnectionClose(std::shared_ptr<net::WebSocketConne
             {"closeCode", static_cast<int>(closeCode)},
             {"reason", reason}
         });
+
+        notifyUserStatusChange(userId, displayName.empty() ? userId : displayName, false);
     } else {
         LOG_INFO_JSON("Unauthenticated connection closed", {
             {"connectionId", connection->getId()},
@@ -507,6 +544,12 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
             room = normalizedMessage["room"].get<std::string>();
         } else if (messageJson.contains("room") && messageJson["room"].is_string()) {
             room = messageJson["room"].get<std::string>();
+        } else {
+            std::lock_guard<std::mutex> lock(connectionsMutex_);
+            auto roomIt = connectionRooms_.find(senderConnectionId);
+            if (roomIt != connectionRooms_.end()) {
+                room = roomIt->second;
+            }
         }
         if (room.empty()) {
             room = "general";
@@ -680,6 +723,97 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
     }
 }
 
+void ChatWebSocketHandler::notifyUserStatusChange(const std::string& userId,
+                                                  const std::string& displayName,
+                                                  bool joined) {
+    std::vector<std::shared_ptr<net::WebSocketConnection>> recipients;
+    {
+        std::lock_guard<std::mutex> lock(connectionsMutex_);
+
+        if (!joined) {
+            auto uit = userConnections_.find(userId);
+            if (uit != userConnections_.end()) {
+                bool anyOnline = false;
+                for (const auto& entry : uit->second) {
+                    if (entry.second && entry.second->isOnline) {
+                        anyOnline = true;
+                        break;
+                    }
+                }
+                if (anyOnline) {
+                    return;
+                }
+            }
+        }
+
+        for (const auto& pair : userConnections_) {
+            for (const auto& ck : pair.second) {
+                const auto& uconn = ck.second;
+                if (!uconn || !uconn->isOnline || !uconn->wsConnection) {
+                    continue;
+                }
+                if (pair.first == userId) {
+                    continue;
+                }
+                recipients.push_back(uconn->wsConnection);
+            }
+        }
+    }
+
+    if (recipients.empty()) {
+        return;
+    }
+
+    const std::string resolvedName = displayName.empty() ? userId : displayName;
+    nlohmann::json payload = {
+        {"type", joined ? "user_joined" : "user_left"},
+        {"username", resolvedName},
+        {"userId", userId}
+    };
+    const std::string text = payload.dump();
+
+    for (auto& conn : recipients) {
+        if (conn) {
+            conn->sendText(text);
+        }
+    }
+}
+
+void ChatWebSocketHandler::sendOnlineUsersSnapshot(std::shared_ptr<net::WebSocketConnection> connection) {
+    if (!connection) {
+        return;
+    }
+    auto names = collectOnlineDisplayNames();
+    nlohmann::json snapshot = {
+        {"type", "online_users"},
+        {"users", names}
+    };
+    connection->sendText(snapshot.dump());
+}
+
+std::vector<std::string> ChatWebSocketHandler::collectOnlineDisplayNames() const {
+    std::unordered_set<std::string> seen;
+    std::vector<std::string> names;
+
+    std::lock_guard<std::mutex> lock(connectionsMutex_);
+    for (const auto& pair : userConnections_) {
+        for (const auto& ck : pair.second) {
+            const auto& uconn = ck.second;
+            if (!uconn || !uconn->isOnline) {
+                continue;
+            }
+            std::string resolved = uconn->displayName.empty() ? pair.first : uconn->displayName;
+            if (seen.insert(resolved).second) {
+                names.push_back(resolved);
+            }
+            break;
+        }
+    }
+
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
 void ChatWebSocketHandler::handleHeartbeat(const std::string& userId, const std::string& connectionId) {
     std::lock_guard<std::mutex> lock(connectionsMutex_);
 
@@ -780,6 +914,11 @@ void ChatWebSocketHandler::handleUserAuth(std::shared_ptr<net::WebSocketConnecti
     }
     
     connection->sendText(response.dump());
+    
+    if (success) {
+        sendOnlineUsersSnapshot(connection);
+        notifyUserStatusChange(userId, displayName.empty() ? userId : displayName, true);
+    }
 }
 
 void ChatWebSocketHandler::startHeartbeatChecker() {
@@ -795,7 +934,7 @@ void ChatWebSocketHandler::startHeartbeatChecker() {
 }
 
 void ChatWebSocketHandler::checkHeartbeats() {
-    std::vector<std::pair<std::string, std::string>> timeoutConnections; // {userId, connectionId}
+    std::vector<std::tuple<std::string, std::string, std::string>> timeoutConnections; // {userId, connectionId, displayName}
 
     {
         std::lock_guard<std::mutex> lock(connectionsMutex_);
@@ -811,7 +950,7 @@ void ChatWebSocketHandler::checkHeartbeats() {
                 auto timeSinceLastHeartbeat = now - uconn->lastHeartbeat;
                 if (timeSinceLastHeartbeat > HEARTBEAT_TIMEOUT) {
                     // 标记为离线，稍后统一清理
-                    timeoutConnections.emplace_back(userId, connId);
+                    timeoutConnections.emplace_back(userId, connId, uconn->displayName);
                     LOG_WARN_JSON("User connection timeout", {
                         {"userId", userId},
                         {"connectionId", connId},
@@ -824,7 +963,10 @@ void ChatWebSocketHandler::checkHeartbeats() {
 
     // 分离锁后再清理，避免死锁
     for (const auto& p : timeoutConnections) {
-        unregisterConnection(p.second);
+        unregisterConnection(std::get<1>(p));
+        notifyUserStatusChange(std::get<0>(p),
+                               std::get<2>(p).empty() ? std::get<0>(p) : std::get<2>(p),
+                               false);
     }
 }
 

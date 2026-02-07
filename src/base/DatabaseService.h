@@ -48,6 +48,14 @@ public:
     pqxx::result execute(const std::string& sql);
 
     /**
+     * @brief 执行带参数的查询
+     * @param sql SQL查询语句
+     * @param params 参数列表
+     * @return 查询结果
+     */
+    pqxx::result execParams(const std::string& sql, const std::vector<std::string>& params);
+
+    /**
      * @brief 开始事务
      * @return 事务对象
      */
@@ -142,6 +150,14 @@ public:
     virtual int executeUpdate(const std::string& sql) = 0;
 
     /**
+     * @brief 执行带参数的更新操作
+     * @param sql SQL更新语句（使用$1, $2等占位符）
+     * @param params 参数列表
+     * @return 受影响的行数
+     */
+    virtual int executeUpdate(const std::string& sql, const std::vector<std::string>& params) = 0;
+
+    /**
      * @brief 执行事务
      * @param operations 事务中要执行的操作列表
      * @return true if transaction successful
@@ -172,6 +188,7 @@ public:
 
     nlohmann::json executeQuery(const std::string& sql) override;
     int executeUpdate(const std::string& sql) override;
+    int executeUpdate(const std::string& sql, const std::vector<std::string>& params) override;
     bool executeTransaction(const std::vector<std::string>& operations) override;
     nlohmann::json getStatus() override;
 

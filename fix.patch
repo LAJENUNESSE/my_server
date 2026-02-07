@@ -1,0 +1,116 @@
+diff --git a/src/base/GroupChatService.cpp b/src/base/GroupChatService.cpp
+--- a/src/base/GroupChatService.cpp
++++ b/src/base/GroupChatService.cpp
+@@ -342,16 +342,64 @@ MessageSendResult GroupChatService::sendGroupMessage(const std::string& groupId,
+         }
+ 
+         // 获取群组成员并分发消息
+         std::string membersSql = "SELECT user_id FROM chat_group_members WHERE group_id = '" + groupId + "' AND user_id != '" + senderId + "'";
+         
+         auto result = databaseService_->executeQuery(membersSql);
+         std::vector<std::string> memberIds;
+         
+         if (!result.empty()) {
+             for (const auto& row : result) {
+                 if (row.contains("user_id")) {
+                     std::string memberId = row["user_id"].get<std::string>();
+                     if (!memberId.empty()) {
+                         memberIds.push_back(memberId);
+                     }
+                 }
+             }
+         }
+ 
+-        // 使用WebSocket广播消息
+-        int successCount = 0;
+-        for (const auto& memberId : memberIds) {
+-            try {
+-                webSocketHandler_->sendMessageToUser(memberId, ChatMessage{}); // 临时创建空消息对象
+-                successCount++;
+-            } catch (const std::exception& e) {
+-                LOG_WARN_JSON("Failed to send message to member", {
+-                    {"component", "GroupChatService"},
+-                    {"groupId", groupId},
+-                    {"memberId", memberId},
+-                    {"error", e.what()}
+-                });
+-            }
+-        }
++        if (!webSocketHandler_) {
++            LOG_ERROR_JSON("WebSocket handler unavailable", {
++                {"component", "GroupChatService"},
++                {"groupId", groupId},
++                {"senderId", senderId}
++            });
++            return MessageSendResult::WEBSOCKET_ERROR;
++        }
++
++        auto now = std::chrono::system_clock::now();
++        auto timestampMillis = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
++        auto time_t = std::chrono::system_clock::to_time_t(now);
++        std::stringstream tsStream;
++        tsStream << std::put_time(std::gmtime(&time_t), "%Y-%m-%dT%H:%M:%SZ");
++        std::string isoTimestamp = tsStream.str();
++
++        nlohmann::json baseMetadata = {
++            {"groupId", groupId},
++            {"room", groupId},
++            {"scope", "group"},
++            {"senderId", senderId},
++            {"messageType", static_cast<int>(messageType)},
++            {"raw", message}
++        };
++
++        int successCount = 0;
++        for (const auto& memberId : memberIds) {
++            try {
++                if (memberId.empty()) {
++                    continue;
++                }
++
++                ChatMessage groupMessage;
++                groupMessage.messageId = groupId + "_" + std::to_string(timestampMillis) + "_" + memberId;
++                groupMessage.senderId = senderId;
++                groupMessage.receiverId = memberId;
++                groupMessage.conversationId = groupId;
++                groupMessage.type = messageType;
++                groupMessage.content = content;
++                groupMessage.timestamp = isoTimestamp;
++
++                auto metadata = baseMetadata;
++                metadata["receiverId"] = memberId;
++                metadata["deliveredAt"] = timestampMillis;
++                metadata["deliveredAtIso"] = isoTimestamp;
++                groupMessage.metadata = std::move(metadata);
++
++                bool delivered = false;
++                if (chatMessageService_) {
++                    auto result = chatMessageService_->sendMessage(groupMessage);
++                    delivered = (result == MessageSendResult::SUCCESS);
++                } else {
++                    delivered = webSocketHandler_->sendMessageToUser(memberId, groupMessage);
++                }
++
++                if (delivered) {
++                    successCount++;
++                } else {
++                    LOG_WARN_JSON("Failed to deliver group message", {
++                        {"component", "GroupChatService"},
++                        {"groupId", groupId},
++                        {"memberId", memberId}
++                    });
++                }
++            } catch (const std::exception& e) {
++                LOG_WARN_JSON("Failed to send message to member", {
++                    {"component", "GroupChatService"},
++                    {"groupId", groupId},
++                    {"memberId", memberId},
++                    {"error", e.what()}
++                });
++            }
++        }
+ 
+         LOG_INFO_JSON("Group message sent", {
+             {"component", "GroupChatService"},
+             {"groupId", groupId},
+             {"senderId", senderId},

@@ -367,12 +367,80 @@ MessageSendResult GroupChatService::sendGroupMessage(const std::string& groupId,
             }
         }
 
-        // 使用WebSocket广播消息
+        if (!webSocketHandler_) {
+            LOG_ERROR_JSON("WebSocket handler unavailable", {
+                {"component", "GroupChatService"},
+                {"groupId", groupId},
+                {"senderId", senderId}
+            });
+            return MessageSendResult::WEBSOCKET_ERROR;
+        }
+
+        auto now = std::chrono::system_clock::now();
+        auto timestampMillis = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+        auto timeT = std::chrono::system_clock::to_time_t(now);
+        std::stringstream tsStream;
+        tsStream << std::put_time(std::gmtime(&timeT), "%Y-%m-%dT%H:%M:%SZ");
+        std::string isoTimestamp = tsStream.str();
+
+        nlohmann::json baseMetadata = {
+            {"groupId", groupId},
+            {"room", groupId},
+            {"scope", "group"},
+            {"senderId", senderId},
+            {"messageType", static_cast<int>(messageType)},
+            {"raw", message}
+        };
+
         int successCount = 0;
         for (const auto& memberId : memberIds) {
             try {
-                webSocketHandler_->sendMessageToUser(memberId, ChatMessage{}); // 临时创建空消息对象
-                successCount++;
+                if (memberId.empty()) {
+                    continue;
+                }
+
+                ChatMessage groupMessage;
+                groupMessage.messageId = groupId + "_" + std::to_string(timestampMillis) + "_" + memberId;
+                groupMessage.senderId = senderId;
+                groupMessage.receiverId = memberId;
+                groupMessage.conversationId = groupId;
+                groupMessage.type = messageType;
+                groupMessage.content = content;
+                groupMessage.timestamp = isoTimestamp;
+
+                auto metadata = baseMetadata;
+                metadata["receiverId"] = memberId;
+                metadata["deliveredAt"] = timestampMillis;
+                metadata["deliveredAtIso"] = isoTimestamp;
+                groupMessage.metadata = metadata;
+
+                bool delivered = false;
+                MessageSendResult sendResult = MessageSendResult::WEBSOCKET_ERROR;
+                if (chatMessageService_) {
+                    sendResult = chatMessageService_->sendMessage(groupMessage);
+                    delivered = (sendResult == MessageSendResult::SUCCESS);
+                    if (!delivered) {
+                        LOG_WARN_JSON("Group message persistence/send failed, falling back to direct delivery", {
+                            {"component", "GroupChatService"},
+                            {"groupId", groupId},
+                            {"memberId", memberId},
+                            {"sendResult", messageResultToString(sendResult)}
+                        });
+                        delivered = webSocketHandler_->sendMessageToUser(memberId, groupMessage);
+                    }
+                } else {
+                    delivered = webSocketHandler_->sendMessageToUser(memberId, groupMessage);
+                }
+
+                if (delivered) {
+                    successCount++;
+                } else {
+                    LOG_WARN_JSON("Failed to deliver group message", {
+                        {"component", "GroupChatService"},
+                        {"groupId", groupId},
+                        {"memberId", memberId}
+                    });
+                }
             } catch (const std::exception& e) {
                 LOG_WARN_JSON("Failed to send message to member", {
                     {"component", "GroupChatService"},

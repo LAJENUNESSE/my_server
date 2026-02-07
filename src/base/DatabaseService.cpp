@@ -69,6 +69,40 @@ std::unique_ptr<pqxx::work> DatabaseConnection::beginTransaction() {
     return std::make_unique<pqxx::work>(*connection_);
 }
 
+pqxx::result DatabaseConnection::execParams(const std::string& sql, const std::vector<std::string>& params) {
+    if (!isValid()) {
+        throw std::runtime_error("Database connection is not valid");
+    }
+
+    lastUsed_ = std::chrono::steady_clock::now();
+    
+    try {
+        pqxx::work txn(*connection_);
+        
+        // Convert vector<string> to pqxx::params
+        pqxx::params pqParams;
+        for (const auto& param : params) {
+            pqParams.append(param);
+        }
+        
+        auto result = txn.exec_params(sql, pqParams);
+        txn.commit();
+        
+        nlohmann::json logFields = {
+            {"sql_length", sql.length()},            {"param_count", params.size()},            {"result_rows", result.size()},            {"trace_id", TraceContext::getTraceId()},            {"component", "DatabaseConnection"}
+        };
+        LOG_DEBUG_JSON("Database parameterized query executed successfully", logFields);
+        
+        return result;
+    } catch (const std::exception& e) {
+        nlohmann::json errorFields = {
+            {"error", e.what()},            {"sql_length", sql.length()},            {"param_count", params.size()},            {"trace_id", TraceContext::getTraceId()},            {"component", "DatabaseConnection"}
+        };
+        LOG_ERROR_JSON("Database parameterized query execution failed", errorFields);
+        throw;
+    }
+}
+
 // =================================================================
 // DatabaseConnectionPool Implementation
 // =================================================================
@@ -381,6 +415,51 @@ int DatabaseService::executeUpdate(const std::string& sql) {
             {"component", "DatabaseService"}
         };
         LOG_ERROR_JSON("Database update execution failed", errorFields);
+        throw;
+    }
+}
+
+int DatabaseService::executeUpdate(const std::string& sql, const std::vector<std::string>& params) {
+    auto traceId = TraceContext::getTraceId();
+    
+    nlohmann::json logFields = {
+        {"sql_length", sql.length()},
+        {"param_count", params.size()},
+        {"trace_id", traceId},
+        {"component", "DatabaseService"}
+    };
+    LOG_DEBUG_JSON("Executing database update with params", logFields);
+    
+    auto conn = connectionPool_->getConnection();
+    if (!conn) {
+        throw std::runtime_error("Failed to get database connection from pool");
+    }
+    
+    try {
+        auto result = conn->execParams(sql, params);
+        int affectedRows = result.affected_rows();
+        
+        connectionPool_->returnConnection(conn);
+        
+        nlohmann::json successFields = {
+            {"affected_rows", affectedRows},
+            {"trace_id", traceId},
+            {"component", "DatabaseService"}
+        };
+        LOG_DEBUG_JSON("Database update with params executed successfully", successFields);
+        
+        return affectedRows;
+    } catch (const std::exception& e) {
+        connectionPool_->returnConnection(conn);
+        
+        nlohmann::json errorFields = {
+            {"error", e.what()},
+            {"sql_length", sql.length()},
+            {"param_count", params.size()},
+            {"trace_id", traceId},
+            {"component", "DatabaseService"}
+        };
+        LOG_ERROR_JSON("Database update with params execution failed", errorFields);
         throw;
     }
 }

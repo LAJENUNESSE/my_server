@@ -177,11 +177,18 @@ private:
     void startHeartbeatChecker();
     void checkHeartbeats();
 
+    void notifyUserStatusChange(const std::string& userId,
+                                const std::string& displayName,
+                                bool joined);
+    void sendOnlineUsersSnapshot(std::shared_ptr<net::WebSocketConnection> connection);
+    std::vector<std::string> collectOnlineDisplayNames() const;
+
     // 私有成员变量
     mutable std::mutex connectionsMutex_;
     // 支持单用户多连接：userId -> (connectionId -> ChatUserConnection)
     std::unordered_map<std::string, std::unordered_map<std::string, std::unique_ptr<ChatUserConnection>>> userConnections_;
     std::unordered_map<std::string, std::string> connectionToUser_; // connectionId -> userId
+    std::unordered_map<std::string, std::string> connectionRooms_;
     
     std::shared_ptr<net::WebSocketManager> webSocketManager_;
     bool initialized_;

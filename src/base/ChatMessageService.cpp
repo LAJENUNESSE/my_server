@@ -448,6 +448,14 @@ bool ChatMessageService::checkMessagePermissions(const ChatMessage& message) con
 
 bool ChatMessageService::saveMessageToDatabase(const ChatMessage& message) {
     try {
+        if (!databaseService_) {
+            LOG_ERROR_JSON("Database service is null", {
+                {"component", "ChatMessageService"},
+                {"messageId", message.messageId}
+            });
+            return false;
+        }
+        
         std::string sql = R"(
             INSERT INTO chat_messages 
             (message_id, sender_id, receiver_id, conversation_id, message_type, 
@@ -456,8 +464,18 @@ bool ChatMessageService::saveMessageToDatabase(const ChatMessage& message) {
         )";
         
         std::string metadataStr = message.metadata.dump();
+        std::vector<std::string> params = {
+            message.messageId,
+            message.senderId,
+            message.receiverId,
+            message.conversationId,
+            std::to_string(static_cast<int>(message.messageType)),
+            message.content,
+            std::to_string(message.timestamp),
+            metadataStr
+        };
         
-        int affected = databaseService_->executeUpdate(sql);
+        int affected = databaseService_->executeUpdate(sql, params);
         return affected > 0;
         
     } catch (const std::exception& e) {
