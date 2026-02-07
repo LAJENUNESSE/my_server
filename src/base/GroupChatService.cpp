@@ -135,12 +135,20 @@ std::string GroupChatService::createGroup(const std::string& ownerId,
             {"requireApproval", false}
         };
         
-        std::string createGroupSql = "INSERT INTO chat_groups (group_id, group_name, description, owner_id, create_time, max_members, is_public, settings) VALUES ('" +
-            groupId + "', '" + groupName + "', '" + description + "', '" + ownerId + "', '" + createTime + 
-            "', " + std::to_string(maxMembers) + ", " + (isPublic ? "true" : "false") + ", '" + 
-            defaultSettings.dump() + "')";
+        // 使用参数化查询防止SQL注入
+        std::string createGroupSql = "INSERT INTO chat_groups (group_id, group_name, description, owner_id, create_time, max_members, is_public, settings) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)";
+        std::vector<std::string> groupParams = {
+            groupId,
+            groupName,
+            description,
+            ownerId,
+            createTime,
+            std::to_string(maxMembers),
+            isPublic ? "true" : "false",
+            defaultSettings.dump()
+        };
         
-        int result = databaseService_->executeUpdate(createGroupSql);
+        int result = databaseService_->executeUpdate(createGroupSql, groupParams);
 
         if (result <= 0) {
             LOG_ERROR_JSON("Failed to create group in database", {
@@ -151,11 +159,11 @@ std::string GroupChatService::createGroup(const std::string& ownerId,
             return "";
         }
 
-        // 添加群主为成员
-        std::string addMemberSql = "INSERT INTO chat_group_members (group_id, user_id, role, join_time) VALUES ('" +
-            groupId + "', '" + ownerId + "', 'owner', '" + createTime + "')";
+        // 添加群主为成员 - 使用参数化查询
+        std::string addMemberSql = "INSERT INTO chat_group_members (group_id, user_id, role, join_time) VALUES ($1, $2, $3, $4)";
+        std::vector<std::string> memberParams = {groupId, ownerId, "owner", createTime};
         
-        databaseService_->executeUpdate(addMemberSql);
+        databaseService_->executeUpdate(addMemberSql, memberParams);
 
         LOG_INFO_JSON("Group created successfully", {
             {"component", "GroupChatService"},
@@ -286,10 +294,11 @@ GroupOperationResult GroupChatService::joinGroup(const std::string& groupId, con
         ss << std::put_time(std::gmtime(&time_t), "%Y-%m-%dT%H:%M:%SZ");
         std::string joinTime = ss.str();
 
-        std::string sql = "INSERT INTO chat_group_members (group_id, user_id, role, join_time) VALUES ('" +
-            groupId + "', '" + userId + "', 'member', '" + joinTime + "')";
+        // 使用参数化查询防止SQL注入
+        std::string sql = "INSERT INTO chat_group_members (group_id, user_id, role, join_time) VALUES ($1, $2, $3, $4)";
+        std::vector<std::string> params = {groupId, userId, "member", joinTime};
         
-        int result = databaseService_->executeUpdate(sql);
+        int result = databaseService_->executeUpdate(sql, params);
 
         if (result <= 0) {
             LOG_ERROR_JSON("Failed to add user to group", {
