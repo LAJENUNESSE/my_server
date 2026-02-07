@@ -376,6 +376,66 @@ nlohmann::json DatabaseService::executeQuery(const std::string& sql) {
     }
 }
 
+nlohmann::json DatabaseService::executeQuery(const std::string& sql, const std::vector<std::string>& params) {
+    auto traceId = TraceContext::getTraceId();
+    
+    nlohmann::json logFields = {
+        {"sql_length", sql.length()},
+        {"param_count", params.size()},
+        {"trace_id", traceId},
+        {"component", "DatabaseService"}
+    };
+    LOG_DEBUG_JSON("Executing database query with params", logFields);
+    
+    auto conn = connectionPool_->getConnection();
+    if (!conn) {
+        throw std::runtime_error("Failed to get database connection from pool");
+    }
+    
+    try {
+        auto result = conn->execParams(sql, params);
+        
+        // 将结果转换为JSON
+        nlohmann::json jsonResult = nlohmann::json::array();
+        
+        for (const auto& row : result) {
+            nlohmann::json jsonRow = nlohmann::json::object();
+            for (size_t i = 0; i < row.size(); ++i) {
+                std::string fieldName = result.column_name(i);
+                if (row[i].is_null()) {
+                    jsonRow[fieldName] = nullptr;
+                } else {
+                    jsonRow[fieldName] = row[i].c_str();
+                }
+            }
+            jsonResult.push_back(jsonRow);
+        }
+        
+        connectionPool_->returnConnection(conn);
+        
+        nlohmann::json successFields = {
+            {"result_rows", jsonResult.size()},
+            {"trace_id", traceId},
+            {"component", "DatabaseService"}
+        };
+        LOG_DEBUG_JSON("Database query with params executed successfully", successFields);
+        
+        return jsonResult;
+    } catch (const std::exception& e) {
+        connectionPool_->returnConnection(conn);
+        
+        nlohmann::json errorFields = {
+            {"error", e.what()},
+            {"sql_length", sql.length()},
+            {"param_count", params.size()},
+            {"trace_id", traceId},
+            {"component", "DatabaseService"}
+        };
+        LOG_ERROR_JSON("Database query with params execution failed", errorFields);
+        throw;
+    }
+}
+
 int DatabaseService::executeUpdate(const std::string& sql) {
     auto traceId = TraceContext::getTraceId();
     

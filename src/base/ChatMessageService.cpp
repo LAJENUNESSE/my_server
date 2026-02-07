@@ -128,13 +128,17 @@ std::vector<ChatMessage> ChatMessageService::getMessageHistory(const std::string
         
         sql += "ORDER BY timestamp DESC LIMIT $" + std::to_string(beforeMessageId.empty() ? 3 : 4);
         
-        // 执行查询
+        // 执行查询 - 使用参数化查询
         nlohmann::json result;
-        if (beforeMessageId.empty()) {
-            result = databaseService_->executeQuery(sql);
-        } else {
-            result = databaseService_->executeQuery(sql);
+        std::vector<std::string> params;
+        params.push_back(conversationId);
+        params.push_back(userId);
+        if (!beforeMessageId.empty()) {
+            params.push_back(beforeMessageId);
         }
+        params.push_back(std::to_string(limit));
+        
+        result = databaseService_->executeQuery(sql, params);
         
         // 解析结果
         if (result.is_array()) {

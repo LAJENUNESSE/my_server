@@ -143,6 +143,14 @@ public:
     virtual nlohmann::json executeQuery(const std::string& sql) = 0;
 
     /**
+     * @brief 执行带参数的查询
+     * @param sql SQL查询语句（使用$1, $2等占位符）
+     * @param params 参数列表
+     * @return 查询结果的JSON表示
+     */
+    virtual nlohmann::json executeQuery(const std::string& sql, const std::vector<std::string>& params) = 0;
+
+    /**
      * @brief 执行更新操作
      * @param sql SQL更新语句
      * @return 受影响的行数
@@ -187,6 +195,7 @@ public:
     DatabaseService& operator=(DatabaseService&&) = delete;
 
     nlohmann::json executeQuery(const std::string& sql) override;
+    nlohmann::json executeQuery(const std::string& sql, const std::vector<std::string>& params) override;
     int executeUpdate(const std::string& sql) override;
     int executeUpdate(const std::string& sql, const std::vector<std::string>& params) override;
     bool executeTransaction(const std::vector<std::string>& operations) override;
