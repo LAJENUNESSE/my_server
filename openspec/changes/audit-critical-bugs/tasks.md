@@ -42,14 +42,20 @@
 - 快速失败模式：构造时即验证，而非推迟到 initialize()
 **提交**: 97c5d24
 
-### 1.4 竞态条件修复
-**文件**: `src/base/ChatWebSocketHandler.cpp:391-405`
-**问题**: TOCTOU 竞态条件
+### 1.4-1.5 竞态条件和 Use-After-Free 修复 ✅
+**文件**: `src/base/ChatWebSocketHandler.cpp:391-405, 691-725`
+**问题**: TOCTOU 竞态条件 + Use-After-Free 风险
 **任务**:
-- [ ] 重构 `onMessageReceived()`，扩大临界区保护范围
-- [ ] 确保连接有效性检查和使用在同一临界区内
-**验证**: 并发测试验证无数据竞争
-**预估**: 3 小时
+- [x] 重构 `onMessageReceived()`，缩小临界区范围
+- [x] 在锁内复制数据，锁外调用处理函数
+- [x] 修复 ACK 发送中的 Use-After-Free：复制 shared_ptr 后发送
+- [x] 修复 `unregisterUserConnection` 中 `connectionRooms_` 泄漏
+**验证**: 并发测试验证无数据竞争和崩溃
+**实际修改**:
+- 竞态条件修复：line 391-404，复制 senderId 后释放锁，再在锁外调用 handleChatMessage
+- Use-After-Free 修复：line 691-725，复制 WebSocketConnection shared_ptr 后在锁外发送 ACK
+- 资源泄漏修复：line 145-160，添加 connectionRooms_.erase(kv.first) 清理
+**提交**: f0f3d84
 
 ### 1.5 Use-After-Free 修复
 **文件**: `src/base/ChatWebSocketHandler.cpp:695-715`
@@ -60,14 +66,21 @@
 **验证**: 压力测试验证无崩溃
 **预估**: 2.5 小时
 
-### 1.6 内存池整数溢出修复
-**文件**: `src/base/MemoryPool.cpp:34`
-**问题**: 整数下溢风险
+### 1.6 内存池整数溢出修复 ✅
+**文件**: `src/base/MemoryPool.cpp:34, 87-88`
+**问题**: 整数下溢风险 + 除零风险
 **任务**:
-- [ ] 添加溢出检查，使用饱和运算
-- [ ] 确保 `maxBlocks_` 和 `allBlocks_.size()` 运算安全
+- [x] 添加除零检查：验证 blockSize > 0
+- [x] 添加溢出检查，使用饱和运算
+- [x] 确保 `maxBlocks_` 和 `allBlocks_.size()` 运算安全
+- [x] 修复 PooledObject 空指针解引用
 **验证**: 边界测试验证无溢出
-**预估**: 1.5 小时
+**实际修改**:
+- 构造函数：验证 blockSize > 0 且 <= 8192，否则抛出异常
+- allocate 方法：使用安全计算 `usedBlocks >= maxBlocks_ ? 0 : maxBlocks_ - usedBlocks`
+- PooledObject: 在 operator* 和 operator-> 中添加空指针检查并抛出异常
+**提交**: 663339d
+- 同时修复 High Bug #11 (除零) 和 #12 (PooledObject)
 
 ## Phase 2: High Severity Bug Fixes (优先级: P1)
 
