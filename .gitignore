@@ -62,3 +62,6 @@ img
 CLAUDE.md
 AGENTS.md
 .claude
+
+# OpenSpec 文档（不加入版本控制）
+openspec/
