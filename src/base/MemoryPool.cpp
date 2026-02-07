@@ -6,6 +6,16 @@
 MemoryPool::MemoryPool(size_t blockSize, size_t initialBlocks, size_t maxBlocks)
     : blockSize_(blockSize), maxBlocks_(maxBlocks) {
     
+    // 修复除零风险：验证 blockSize > 0
+    if (blockSize_ == 0) {
+        throw std::invalid_argument("blockSize must be greater than 0");
+    }
+    
+    // 修复无效配置：验证 blockSize 不超过 chunk 大小
+    if (blockSize_ > 8192) {
+        throw std::invalid_argument("blockSize must not exceed 8192 bytes");
+    }
+    
     spdlog::debug("Creating memory pool: blockSize={}, initialBlocks={}, maxBlocks={}", 
                   blockSize_, initialBlocks, maxBlocks_);
     
@@ -31,7 +41,13 @@ void* MemoryPool::allocate() {
     
     // 如果没有可用块，尝试分配新批次
     if (freeBlocks_.empty()) {
-        if (!allocateNewBatch(std::min<size_t>(100, maxBlocks_ - allBlocks_.size() * (8192 / blockSize_)))) {
+        // 修复整数溢出：安全计算可用块数
+        size_t blocksPerChunk = 8192 / blockSize_;
+        size_t usedBlocks = allBlocks_.size() * blocksPerChunk;
+        size_t availableBlocks = (usedBlocks >= maxBlocks_) ? 0 : (maxBlocks_ - usedBlocks);
+        size_t batchSize = std::min<size_t>(100, availableBlocks);
+        
+        if (batchSize == 0 || !allocateNewBatch(batchSize)) {
             spdlog::warn("Memory pool allocation failed: no free blocks and can't allocate new batch");
             return nullptr;
         }

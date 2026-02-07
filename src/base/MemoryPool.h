@@ -143,11 +143,31 @@ public:
     T* get() { return ptr_; }
     const T* get() const { return ptr_; }
     
-    T& operator*() { return *ptr_; }
-    const T& operator*() const { return *ptr_; }
+    T& operator*() { 
+        if (!ptr_) {
+            throw std::runtime_error("Attempting to dereference null PooledObject");
+        }
+        return *ptr_; 
+    }
+    const T& operator*() const { 
+        if (!ptr_) {
+            throw std::runtime_error("Attempting to dereference null PooledObject");
+        }
+        return *ptr_; 
+    }
     
-    T* operator->() { return ptr_; }
-    const T* operator->() const { return ptr_; }
+    T* operator->() { 
+        if (!ptr_) {
+            throw std::runtime_error("Attempting to access null PooledObject");
+        }
+        return ptr_; 
+    }
+    const T* operator->() const { 
+        if (!ptr_) {
+            throw std::runtime_error("Attempting to access null PooledObject");
+        }
+        return ptr_; 
+    }
     
     explicit operator bool() const { return ptr_ != nullptr; }
 
