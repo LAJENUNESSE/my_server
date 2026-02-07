@@ -45,10 +45,21 @@ GroupInfo GroupInfo::fromJson(const nlohmann::json& json) {
 GroupChatService::GroupChatService(std::shared_ptr<base::IDatabaseService> dbService,
                                    std::shared_ptr<ChatMessageService> chatService,
                                    std::shared_ptr<ChatWebSocketHandler> wsHandler)
-    : databaseService_(dbService)
-    , chatMessageService_(chatService)
-    , webSocketHandler_(wsHandler)
+    : databaseService_(std::move(dbService))
+    , chatMessageService_(std::move(chatService))
+    , webSocketHandler_(std::move(wsHandler))
     , initialized_(false) {
+    
+    // 尽早验证依赖，快速失败
+    if (!databaseService_) {
+        throw std::invalid_argument("Database service cannot be null");
+    }
+    if (!chatMessageService_) {
+        throw std::invalid_argument("Chat message service cannot be null");
+    }
+    if (!webSocketHandler_) {
+        throw std::invalid_argument("WebSocket handler cannot be null");
+    }
 }
 
 GroupChatService::~GroupChatService() = default;
