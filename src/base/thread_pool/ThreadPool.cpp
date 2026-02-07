@@ -2,6 +2,10 @@
 
 // 构造函数：初始化线程池并创建工作线程
 ThreadPool::ThreadPool(size_t threads) : stop(false) {
+    if (threads == 0) {
+        throw std::invalid_argument("ThreadPool threads must be > 0");
+    }
+    
     for(size_t i = 0; i < threads; ++i) {
         workers.emplace_back([this] {
             for(;;) {
