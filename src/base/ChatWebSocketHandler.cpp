@@ -150,6 +150,8 @@ void ChatWebSocketHandler::unregisterUserConnection(const std::string& userId) {
         // 清理该用户的所有连接
         for (const auto& kv : it->second) {
             connectionToUser_.erase(kv.first);
+            // 修复资源泄漏：同时清理 connectionRooms_
+            connectionRooms_.erase(kv.first);
         }
         userConnections_.erase(it);
 
@@ -387,15 +389,23 @@ void ChatWebSocketHandler::onMessageReceived(std::shared_ptr<net::WebSocketConne
             LOG_INFO_JSON("Chat message received", {
                 {"connectionId", connection->getId()}
             });
-            // 获取发送者ID
-            std::lock_guard<std::mutex> lock(connectionsMutex_);
-            auto it = connectionToUser_.find(connection->getId());
-            if (it != connectionToUser_.end()) {
+            // 获取发送者ID - 修复竞态条件：复制数据后释放锁
+            std::string senderId;
+            {
+                std::lock_guard<std::mutex> lock(connectionsMutex_);
+                auto it = connectionToUser_.find(connection->getId());
+                if (it != connectionToUser_.end()) {
+                    senderId = it->second;  // 复制数据
+                }
+            }
+            
+            if (!senderId.empty()) {
                 LOG_INFO_JSON("Processing chat message from authenticated user", {
                     {"connectionId", connection->getId()},
-                    {"userId", it->second}
+                    {"userId", senderId}
                 });
-                handleChatMessage(it->second, connection->getId(), messageJson);
+                // 在锁外调用处理函数，避免死锁和长时间持有锁
+                handleChatMessage(senderId, connection->getId(), messageJson);
             } else {
                 LOG_WARN_JSON("Chat message from unauthenticated connection", {
                     {"connectionId", connection->getId()},
@@ -678,6 +688,8 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
             ack["delivered"] = successCount > 0;
             ack["room"] = room;
 
+            // 修复 Use-After-Free：在锁内复制 shared_ptr，然后在锁外使用
+            std::shared_ptr<net::WebSocketConnection> senderConn;
             {
                 std::lock_guard<std::mutex> lock(connectionsMutex_);
                 auto cui = connectionToUser_.find(senderConnectionId);
@@ -685,11 +697,15 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
                     auto userIt = userConnections_.find(cui->second);
                     if (userIt != userConnections_.end()) {
                         auto connIt = userIt->second.find(senderConnectionId);
-                        if (connIt != userIt->second.end() && connIt->second && connIt->second->wsConnection) {
-                            connIt->second->wsConnection->sendText(ack.dump());
+                        if (connIt != userIt->second.end() && connIt->second) {
+                            senderConn = connIt->second->wsConnection;  // 复制 shared_ptr
                         }
                     }
                 }
+            }
+            // 在锁外发送，避免长时间持有锁，同时保证连接有效性
+            if (senderConn) {
+                senderConn->sendText(ack.dump());
             }
         } else {
             bool sent = sendMessageToUser(chatMsg.receiverId, chatMsg);
@@ -700,6 +716,9 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
             ack["messageId"] = chatMsg.messageId;
             ack["delivered"] = sent;
             ack["room"] = room;
+            
+            // 修复 Use-After-Free：在锁内复制 shared_ptr，然后在锁外使用
+            std::shared_ptr<net::WebSocketConnection> senderConn;
             {
                 std::lock_guard<std::mutex> lock(connectionsMutex_);
                 auto cui = connectionToUser_.find(senderConnectionId);
@@ -707,11 +726,15 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
                     auto userIt = userConnections_.find(cui->second);
                     if (userIt != userConnections_.end()) {
                         auto connIt = userIt->second.find(senderConnectionId);
-                        if (connIt != userIt->second.end() && connIt->second && connIt->second->wsConnection) {
-                            connIt->second->wsConnection->sendText(ack.dump());
+                        if (connIt != userIt->second.end() && connIt->second) {
+                            senderConn = connIt->second->wsConnection;  // 复制 shared_ptr
                         }
                     }
                 }
+            }
+            // 在锁外发送，避免长时间持有锁，同时保证连接有效性
+            if (senderConn) {
+                senderConn->sendText(ack.dump());
             }
         }
 
