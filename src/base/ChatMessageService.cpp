@@ -80,7 +80,7 @@ MessageSendResult ChatMessageService::sendMessage(const ChatMessage& message) {
     }
 
     // 尝试实时发送
-    if (webSocketHandler_->isUserOnline(message.receiverId)) {
+    if (webSocketHandler_ && webSocketHandler_->isUserOnline(message.receiverId)) {
         if (webSocketHandler_->sendMessageToUser(message.receiverId, message)) {
             LOG_INFO_JSON("Message sent successfully", {
                 {"component", "ChatMessageService"},
@@ -218,6 +218,14 @@ bool ChatMessageService::markMessagesAsRead(const std::string& userId,
 
 int ChatMessageService::getUnreadMessageCount(const std::string& userId) {
     try {
+        if (!databaseService_) {
+            LOG_ERROR_JSON("Database service is null", {
+                {"component", "ChatMessageService"},
+                {"userId", userId}
+            });
+            return 0;
+        }
+        
         std::string sql = "SELECT COUNT(*) FROM chat_messages WHERE receiver_id = $1 AND is_read = false";
         nlohmann::json result = databaseService_->executeQuery(sql);
         
@@ -266,7 +274,7 @@ std::vector<nlohmann::json> ChatMessageService::getUserConversations(const std::
                 conv["otherUserId"] = row.value("other_user_id", "");
                 conv["lastMessageTime"] = row.value("last_message_time", "");
                 conv["unreadCount"] = row.value("unread_count", 0);
-                conv["isOnline"] = webSocketHandler_->isUserOnline(row.value("other_user_id", ""));
+                conv["isOnline"] = webSocketHandler_ ? webSocketHandler_->isUserOnline(row.value("other_user_id", "")) : false;
                 
                 conversations.push_back(conv);
             }
@@ -381,6 +389,23 @@ nlohmann::json ChatMessageService::getServiceStats() const {
     nlohmann::json stats;
     
     try {
+        // 检查依赖服务
+        if (!databaseService_) {
+            LOG_ERROR_JSON("Database service is null", {
+                {"component", "ChatMessageService"}
+            });
+            stats["error"] = "Database service not available";
+            stats["totalMessages"] = 0;
+            stats["totalMessagesSent"] = 0;
+            stats["totalMessagesReceived"] = 0;
+            stats["todayMessages"] = 0;
+            stats["webSocketStats"] = nlohmann::json{
+                {"totalConnections", 0},
+                {"onlineUsers", 0}
+            };
+            return stats;
+        }
+        
         // 获取总消息数
         nlohmann::json totalResult = databaseService_->executeQuery(
             "SELECT COUNT(*) FROM chat_messages"
@@ -401,7 +426,14 @@ nlohmann::json ChatMessageService::getServiceStats() const {
                                  todayResult[0][0].get<int>() : 0;
         
         // 获取WebSocket统计
-        stats["webSocketStats"] = webSocketHandler_->getConnectionStats();
+        if (webSocketHandler_) {
+            stats["webSocketStats"] = webSocketHandler_->getConnectionStats();
+        } else {
+            stats["webSocketStats"] = nlohmann::json{
+                {"totalConnections", 0},
+                {"onlineUsers", 0}
+            };
+        }
         
     } catch (const std::exception& e) {
         stats["error"] = e.what();
