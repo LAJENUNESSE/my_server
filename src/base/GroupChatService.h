@@ -266,9 +266,19 @@ private:
      * @param notification 通知内容
      * @param excludeUserId 排除的用户ID
      */
-    void notifyGroupMembers(const std::string& groupId, 
+    void notifyGroupMembers(const std::string& groupId,
                            const nlohmann::json& notification,
                            const std::string& excludeUserId = "");
+
+    /**
+     * @brief 向查询结果中的成员投递通知消息
+     * @param groupId 群组ID
+     * @param result 成员查询结果
+     * @param notification 通知内容
+     */
+    void deliverGroupNotifications(const std::string& groupId,
+                                   const nlohmann::json& result,
+                                   const nlohmann::json& notification);
 
     // 私有成员变量
     std::shared_ptr<base::IDatabaseService> databaseService_;

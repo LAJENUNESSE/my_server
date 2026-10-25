@@ -363,8 +363,11 @@ std::optional<std::pair<std::string, UserRole>> SecurityService::validateCredent
 bool SecurityService::checkRateLimit(const std::string& clientIp) {
     const int maxAttempts = 5;
     const auto windowTime = std::chrono::minutes(15);
-    
+
     auto now = std::chrono::system_clock::now();
+
+    // loginAttempts_ 会被多个 HTTP 工作线程并发读写，必须持锁
+    std::lock_guard<std::mutex> lock(loginAttemptsMutex_);
     auto& [attempts, lastAttempt] = loginAttempts_[clientIp];
     
     if (now - lastAttempt > windowTime) {

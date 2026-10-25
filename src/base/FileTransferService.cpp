@@ -181,6 +181,17 @@ std::string FileTransferService::startFileUpload(const std::string& sessionId,
         return "";
     }
 
+    // 净化文件名：剥离目录成分，防止路径穿越（fileName 来自客户端，可能包含 ../）
+    std::string safeFileName = std::filesystem::path(fileName).filename().string();
+    if (safeFileName.empty() || safeFileName == "." || safeFileName == "..") {
+        LOG_WARN_JSON("Rejected file upload: invalid file name", {
+            {"component", "FileTransferService"},
+            {"sessionId", sessionId},
+            {"senderId", senderId}
+        });
+        return "";
+    }
+
     if (fileSize > maxFileSize_) {
         LOG_ERROR_JSON("File size exceeds maximum limit", {
             {"component", "FileTransferService"},
@@ -204,9 +215,9 @@ std::string FileTransferService::startFileUpload(const std::string& sessionId,
         transferInfo.fileId = fileId;
         transferInfo.sessionId = sessionId;
         transferInfo.senderId = senderId;
-        transferInfo.fileName = fileName;
+        transferInfo.fileName = safeFileName;
         transferInfo.mimeType = mimeType;
-        transferInfo.fileType = determineFileType(fileName, mimeType);
+        transferInfo.fileType = determineFileType(safeFileName, mimeType);
         transferInfo.fileSize = fileSize;
         transferInfo.chunkSize = chunkSize;
         transferInfo.totalChunks = (fileSize + chunkSize - 1) / chunkSize;
@@ -233,7 +244,21 @@ std::string FileTransferService::startFileUpload(const std::string& sessionId,
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
         )";
 
-        int result = databaseService_->executeUpdate(sql);
+        std::vector<std::string> params = {
+            fileId,
+            sessionId,
+            senderId,
+            safeFileName,
+            mimeType,
+            std::to_string(static_cast<int>(transferInfo.fileType)),
+            std::to_string(fileSize),
+            std::to_string(chunkSize),
+            std::to_string(transferInfo.totalChunks),
+            storagePath,
+            std::to_string(static_cast<int>(transferInfo.status))
+        };
+
+        int result = databaseService_->executeUpdate(sql, params);
         if (result <= 0) {
             LOG_ERROR_JSON("Failed to save transfer info to database", {
                 {"component", "FileTransferService"},
@@ -249,7 +274,13 @@ std::string FileTransferService::startFileUpload(const std::string& sessionId,
                                        chunk_size, is_uploaded)
                 VALUES ($1, $2, $3, $4, $5, false)
             )";
-            databaseService_->executeUpdate(chunkSql);
+            databaseService_->executeUpdate(chunkSql, {
+                chunk.chunkId,
+                chunk.fileId,
+                std::to_string(chunk.chunkIndex),
+                std::to_string(chunk.offset),
+                std::to_string(chunk.chunkSize)
+            });
         }
 
         // 缓存传输信息
@@ -265,7 +296,7 @@ std::string FileTransferService::startFileUpload(const std::string& sessionId,
         LOG_INFO_JSON("File upload started", {
             {"component", "FileTransferService"},
             {"fileId", fileId},
-            {"fileName", fileName},
+            {"fileName", safeFileName},
             {"fileSize", fileSize},
             {"totalChunks", transferInfo.totalChunks}
         });
@@ -290,6 +321,10 @@ bool FileTransferService::uploadChunk(const std::string& fileId,
     }
 
     try {
+        // 整个“读取-校验-计数-写回”必须串行执行：getTransferInfo 返回的是副本，
+        // 并发分片上传若不加锁会互相覆盖 uploadedChunks/uploadedSize，导致计数永远到不了 totalChunks
+        std::lock_guard<std::mutex> updateLock(transferUpdateMutex_);
+
         // 获取传输信息
         auto transferInfoOpt = getTransferInfo(fileId);
         if (!transferInfoOpt) {
@@ -314,6 +349,16 @@ bool FileTransferService::uploadChunk(const std::string& fileId,
         }
 
         auto& chunk = transferInfo.chunks[chunkIndex];
+
+        // 幂等保护：重复上传同一分片不得二次计数
+        if (chunk.isUploaded) {
+            LOG_WARN_JSON("Chunk already uploaded, ignoring retransmission", {
+                {"component", "FileTransferService"},
+                {"fileId", fileId},
+                {"chunkIndex", chunkIndex}
+            });
+            return true;
+        }
 
         // 检验分片大小
         if (chunkData.size() != chunk.chunkSize) {
@@ -373,14 +418,19 @@ bool FileTransferService::uploadChunk(const std::string& fileId,
             SET is_uploaded = true, checksum = $1, upload_time = NOW()
             WHERE chunk_id = $2
         )";
-        databaseService_->executeUpdate(updateChunkSql);
+        databaseService_->executeUpdate(updateChunkSql, {checksum, chunk.chunkId});
 
         std::string updateTransferSql = R"(
             UPDATE file_transfers 
             SET uploaded_chunks = $1, uploaded_size = $2, status = $3
             WHERE file_id = $4
         )";
-        databaseService_->executeUpdate(updateTransferSql);
+        databaseService_->executeUpdate(updateTransferSql, {
+            std::to_string(transferInfo.uploadedChunks),
+            std::to_string(transferInfo.uploadedSize),
+            std::to_string(static_cast<int>(transferInfo.status)),
+            fileId
+        });
 
         // 更新缓存
         {
@@ -528,7 +578,7 @@ std::optional<FileTransferInfo> FileTransferService::getTransferInfo(const std::
             WHERE file_id = $1
         )";
 
-        auto result = databaseService_->executeQuery(sql);
+        auto result = databaseService_->executeQuery(sql, {fileId});
         
         if (result.is_array() && !result.empty()) {
             auto transferInfo = FileTransferInfo::fromJson(result[0]);
@@ -542,7 +592,7 @@ std::optional<FileTransferInfo> FileTransferService::getTransferInfo(const std::
                 ORDER BY chunk_index
             )";
             
-            auto chunkResult = databaseService_->executeQuery(chunkSql);
+            auto chunkResult = databaseService_->executeQuery(chunkSql, {fileId});
             if (chunkResult.is_array()) {
                 transferInfo.chunks.clear();
                 for (const auto& chunkJson : chunkResult) {
@@ -583,9 +633,13 @@ nlohmann::json FileTransferService::getServiceStats() const {
     stats["totalTransfers"] = totalTransfers_.load();
     stats["activeTransfers"] = activeTransfers_.load();
     stats["totalBytesTransferred"] = totalBytesTransferred_.load();
-    stats["cacheSize"] = transferCache_.size();
+    // transferCache_ 的写入方使用 transferCacheMutex_，读取必须持同一把锁
+    {
+        std::lock_guard<std::mutex> lock(transferCacheMutex_);
+        stats["cacheSize"] = transferCache_.size();
+    }
     stats["initialized"] = initialized_.load();
-    
+
     return stats;
 }
 
@@ -901,7 +955,21 @@ bool FileTransferService::updateTransferStatus(const FileTransferInfo& transferI
             WHERE file_id = $11
         )";
 
-        int result = databaseService_->executeUpdate(sql);
+        std::vector<std::string> params = {
+            std::to_string(transferInfo.uploadedSize),
+            std::to_string(transferInfo.uploadedChunks),
+            std::to_string(static_cast<int>(transferInfo.status)),
+            transferInfo.storagePath,
+            transferInfo.thumbnailPath,
+            transferInfo.compressedPath,
+            transferInfo.errorMessage,
+            transferInfo.metadata.dump(),
+            std::to_string(static_cast<int>(transferInfo.status)),
+            std::to_string(static_cast<int>(transferInfo.status)),
+            transferInfo.fileId
+        };
+
+        int result = databaseService_->executeUpdate(sql, params);
         return result > 0;
 
     } catch (const std::exception& e) {

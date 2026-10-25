@@ -13,6 +13,9 @@
 // 2. 备选方案评估: 考虑过MQTT协议，但WebSocket已经满足需求且可以复用现有代码
 // 3. 上下文引用: 复用 WebSocketManager, WebSocketConnection, StructuredLogger
 
+// 前向声明：注意必须位于 namespace chat 之外，否则形成 chat::base 遮蔽全局 ::base
+namespace base { class SecurityService; }
+
 namespace chat {
 
 /**
@@ -93,6 +96,13 @@ public:
      * @param manager WebSocket管理器
      */
     void setWebSocketManager(std::shared_ptr<net::WebSocketManager> manager);
+
+    /**
+     * @brief 设置安全服务（用于 WebSocket 认证时校验 JWT token）
+     * 未设置时 auth 消息退化为仅信任客户端上报的 userId
+     * @param securityService 安全服务
+     */
+    void setSecurityService(std::shared_ptr<base::SecurityService> securityService);
 
     /**
      * @brief 获取WebSocket回调处理器
@@ -191,6 +201,7 @@ private:
     std::unordered_map<std::string, std::string> connectionRooms_;
     
     std::shared_ptr<net::WebSocketManager> webSocketManager_;
+    std::shared_ptr<base::SecurityService> securityService_;
     bool initialized_;
     
     // 心跳检查相关

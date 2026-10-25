@@ -239,6 +239,7 @@ private:
     
     // 登录失败计数（用于防暴力破解）
     std::unordered_map<std::string, std::pair<int, std::chrono::system_clock::time_point>> loginAttempts_;
+    mutable std::mutex loginAttemptsMutex_; // 保护 loginAttempts_（HTTP 多线程并发调用）
     
     /**
      * @brief 验证用户凭据（简化实现，实际应查询数据库）

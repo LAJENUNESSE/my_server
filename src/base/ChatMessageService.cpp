@@ -115,6 +115,14 @@ std::vector<ChatMessage> ChatMessageService::getMessageHistory(const std::string
     
     std::vector<ChatMessage> messages;
     
+    if (!databaseService_) {
+        LOG_ERROR_JSON("Database service is null", {
+            {"component", "ChatMessageService"},
+            {"userId", userId}
+        });
+        return messages;
+    }
+
     try {
         // 构建查询SQL
         std::string sql = "SELECT message_id, sender_id, receiver_id, conversation_id, "
@@ -186,6 +194,14 @@ std::vector<ChatMessage> ChatMessageService::getMessageHistory(const std::string
 
 bool ChatMessageService::markMessagesAsRead(const std::string& userId, 
                                            const std::vector<std::string>& messageIds) {
+    if (!databaseService_) {
+        LOG_ERROR_JSON("Database service is null", {
+            {"component", "ChatMessageService"},
+            {"userId", userId}
+        });
+        return false;
+    }
+
     try {
         if (messageIds.empty()) {
             return true;
@@ -199,7 +215,9 @@ bool ChatMessageService::markMessagesAsRead(const std::string& userId,
         }
         sql += ") AND receiver_id = $" + std::to_string(messageIds.size() + 1);
         
-        int affected = databaseService_->executeUpdate(sql);
+        std::vector<std::string> params = messageIds;
+        params.push_back(userId);
+        int affected = databaseService_->executeUpdate(sql, params);
         
         LOG_INFO_JSON("Marked messages as read", {
             {"component", "ChatMessageService"},
@@ -231,7 +249,7 @@ int ChatMessageService::getUnreadMessageCount(const std::string& userId) {
         }
         
         std::string sql = "SELECT COUNT(*) FROM chat_messages WHERE receiver_id = $1 AND is_read = false";
-        nlohmann::json result = databaseService_->executeQuery(sql);
+        nlohmann::json result = databaseService_->executeQuery(sql, {userId});
         
         if (result.is_array() && !result.empty() && !result[0].empty()) {
             return result[0][0].get<int>();
@@ -251,6 +269,14 @@ int ChatMessageService::getUnreadMessageCount(const std::string& userId) {
 std::vector<nlohmann::json> ChatMessageService::getUserConversations(const std::string& userId) {
     std::vector<nlohmann::json> conversations;
     
+    if (!databaseService_) {
+        LOG_ERROR_JSON("Database service is null", {
+            {"component", "ChatMessageService"},
+            {"userId", userId}
+        });
+        return conversations;
+    }
+
     try {
         std::string sql = R"(
             SELECT DISTINCT 
@@ -269,7 +295,7 @@ std::vector<nlohmann::json> ChatMessageService::getUserConversations(const std::
             ORDER BY last_message_time DESC
         )";
         
-        nlohmann::json result = databaseService_->executeQuery(sql);
+        nlohmann::json result = databaseService_->executeQuery(sql, {userId});
         
         if (result.is_array()) {
             for (const auto& row : result) {
@@ -302,9 +328,17 @@ std::vector<nlohmann::json> ChatMessageService::getUserConversations(const std::
 }
 
 bool ChatMessageService::deleteMessage(const std::string& messageId, const std::string& userId) {
+    if (!databaseService_) {
+        LOG_ERROR_JSON("Database service is null", {
+            {"component", "ChatMessageService"},
+            {"messageId", messageId}
+        });
+        return false;
+    }
+
     try {
         std::string sql = "DELETE FROM chat_messages WHERE message_id = $1 AND sender_id = $2";
-        int affected = databaseService_->executeUpdate(sql);
+        int affected = databaseService_->executeUpdate(sql, {messageId, userId});
         
         LOG_INFO_JSON("Deleted message", {
             {"component", "ChatMessageService"},
@@ -332,6 +366,14 @@ std::vector<ChatMessage> ChatMessageService::searchMessages(const std::string& u
                                                            int limit) {
     std::vector<ChatMessage> messages;
     
+    if (!databaseService_) {
+        LOG_ERROR_JSON("Database service is null", {
+            {"component", "ChatMessageService"},
+            {"userId", userId}
+        });
+        return messages;
+    }
+
     try {
         std::string sql = "SELECT message_id, sender_id, receiver_id, conversation_id, "
                          "message_type, content, timestamp, metadata "
@@ -344,7 +386,16 @@ std::vector<ChatMessage> ChatMessageService::searchMessages(const std::string& u
         
         sql += "ORDER BY timestamp DESC LIMIT $" + std::to_string(conversationId.empty() ? 3 : 4);
         
-        nlohmann::json result = databaseService_->executeQuery(sql);
+        std::string searchPattern = "%" + query + "%";
+        std::vector<std::string> params;
+        params.push_back(userId);
+        params.push_back(searchPattern);
+        if (!conversationId.empty()) {
+            params.push_back(conversationId);
+        }
+        params.push_back(std::to_string(limit));
+        
+        nlohmann::json result = databaseService_->executeQuery(sql, params);
         
         if (result.is_array()) {
             for (const auto& row : result) {
@@ -505,9 +556,9 @@ bool ChatMessageService::saveMessageToDatabase(const ChatMessage& message) {
             message.senderId,
             message.receiverId,
             message.conversationId,
-            std::to_string(static_cast<int>(message.messageType)),
+            std::to_string(static_cast<int>(message.type)),
             message.content,
-            std::to_string(message.timestamp),
+            message.timestamp,
             metadataStr
         };
         
@@ -526,6 +577,13 @@ bool ChatMessageService::saveMessageToDatabase(const ChatMessage& message) {
 
 bool ChatMessageService::createMessageTables() {
     try {
+        if (!databaseService_) {
+            LOG_ERROR_JSON("Cannot create message tables: database service is null", {
+                {"component", "ChatMessageService"}
+            });
+            return false;
+        }
+
         std::vector<std::string> operations = {
             // 创建消息表
             R"(

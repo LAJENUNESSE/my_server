@@ -1,6 +1,7 @@
 #include "ChatWebSocketHandler.h"
 #include "StructuredLogger.h"
 #include "TraceContext.h"
+#include "SecurityService.h"
 #include <sstream>
 #include <iomanip>
 #include <chrono>
@@ -186,17 +187,6 @@ void ChatWebSocketHandler::unregisterConnection(const std::string& connectionId)
 }
 
 bool ChatWebSocketHandler::sendMessageToUser(const std::string& targetUserId, const ChatMessage& message) {
-    std::lock_guard<std::mutex> lock(connectionsMutex_);
-
-    auto it = userConnections_.find(targetUserId);
-    if (it == userConnections_.end() || it->second.empty()) {
-        LOG_WARN_JSON("Target user not online", {
-            {"targetUserId", targetUserId},
-            {"messageId", message.messageId}
-        });
-        return false;
-    }
-
     std::string senderName = message.senderId;
     std::string room = "general";
     if (message.metadata.is_object()) {
@@ -228,13 +218,32 @@ bool ChatWebSocketHandler::sendMessageToUser(const std::string& targetUserId, co
 
     const std::string messageText = msgJson.dump();
 
-    int sentCount = 0;
-    for (const auto& kv : it->second) {
-        const auto& userConn = kv.second;
-        if (userConn->isOnline && userConn->wsConnection) {
-            if (userConn->wsConnection->sendText(messageText)) {
-                ++sentCount;
+    // 锁内只收集目标连接，网络 I/O 在锁外执行，避免阻塞其他连接的注册/查询
+    std::vector<std::shared_ptr<net::WebSocketConnection>> targets;
+    {
+        std::lock_guard<std::mutex> lock(connectionsMutex_);
+
+        auto it = userConnections_.find(targetUserId);
+        if (it == userConnections_.end() || it->second.empty()) {
+            LOG_WARN_JSON("Target user not online", {
+                {"targetUserId", targetUserId},
+                {"messageId", message.messageId}
+            });
+            return false;
+        }
+
+        for (const auto& kv : it->second) {
+            const auto& userConn = kv.second;
+            if (userConn->isOnline && userConn->wsConnection) {
+                targets.push_back(userConn->wsConnection);
             }
+        }
+    }
+
+    int sentCount = 0;
+    for (const auto& wsConn : targets) {
+        if (wsConn->sendText(messageText)) {
+            ++sentCount;
         }
     }
 
@@ -332,8 +341,12 @@ void ChatWebSocketHandler::onConnectionOpen(std::shared_ptr<net::WebSocketConnec
     welcomeMsg["type"] = "system";
     welcomeMsg["action"] = "welcome";
     welcomeMsg["message"] = "Connected to chat server. Please authenticate.";
-    
-    connection->sendText(welcomeMsg.dump());
+
+    if (!connection->sendText(welcomeMsg.dump())) {
+      LOG_WARN_JSON("Failed to send welcome message", {
+          {"connectionId", connection->getId()}
+      });
+    }
 }
 
 void ChatWebSocketHandler::onMessageReceived(std::shared_ptr<net::WebSocketConnection> connection, 
@@ -379,11 +392,17 @@ void ChatWebSocketHandler::onMessageReceived(std::shared_ptr<net::WebSocketConne
             });
             handleUserAuth(connection, messageJson);
         } else if (action == "heartbeat") {
-            // 获取用户ID
-            std::lock_guard<std::mutex> lock(connectionsMutex_);
-            auto it = connectionToUser_.find(connection->getId());
-            if (it != connectionToUser_.end()) {
-                handleHeartbeat(it->second, connection->getId());
+            // 复制 userId 后立即释放锁，handleHeartbeat 内部会重新加锁（非递归锁，重复加锁会死锁）
+            std::string userId;
+            {
+                std::lock_guard<std::mutex> lock(connectionsMutex_);
+                auto it = connectionToUser_.find(connection->getId());
+                if (it != connectionToUser_.end()) {
+                    userId = it->second;
+                }
+            }
+            if (!userId.empty()) {
+                handleHeartbeat(userId, connection->getId());
             }
         } else if (action == "chat") {
             LOG_INFO_JSON("Chat message received", {
@@ -407,9 +426,14 @@ void ChatWebSocketHandler::onMessageReceived(std::shared_ptr<net::WebSocketConne
                 // 在锁外调用处理函数，避免死锁和长时间持有锁
                 handleChatMessage(senderId, connection->getId(), messageJson);
             } else {
+                std::size_t totalAuthenticated;
+                {
+                    std::lock_guard<std::mutex> lock(connectionsMutex_);
+                    totalAuthenticated = connectionToUser_.size();
+                }
                 LOG_WARN_JSON("Chat message from unauthenticated connection", {
                     {"connectionId", connection->getId()},
-                    {"totalAuthenticatedUsers", connectionToUser_.size()}
+                    {"totalAuthenticatedUsers", totalAuthenticated}
                 });
             }
         } else if (action == "join_room") {
@@ -635,6 +659,7 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
 
             int successCount = 0;
             int totalOnlineUsers = 0;
+            std::vector<std::pair<std::string, std::shared_ptr<net::WebSocketConnection>>> recipients;
 
             {
                 std::lock_guard<std::mutex> lock(connectionsMutex_);
@@ -655,21 +680,24 @@ void ChatWebSocketHandler::handleChatMessage(const std::string& senderId,
                         const auto& uconn = ck.second;
                         if (!uconn || !uconn->isOnline || !uconn->wsConnection) continue;
                         anyOnline = true;
-                        bool sent = uconn->wsConnection->sendText(broadcastPayload);
-                        if (sent) {
-                            successCount++;
-                            LOG_DEBUG_JSON("Message sent to connection", {
-                                {"targetUserId", userId},
-                                {"connectionId", ck.first}
-                            });
-                        } else {
-                            LOG_WARN_JSON("Failed to send message to connection", {
-                                {"targetUserId", userId},
-                                {"connectionId", ck.first}
-                            });
-                        }
+                        recipients.emplace_back(userId, uconn->wsConnection);
                     }
                     if (anyOnline) ++totalOnlineUsers;
+                }
+            }
+
+            // 在锁外发送消息，避免阻塞其他线程
+            for (const auto& [userId, wsConn] : recipients) {
+                bool sent = wsConn->sendText(broadcastPayload);
+                if (sent) {
+                    successCount++;
+                    LOG_DEBUG_JSON("Message sent to connection", {
+                        {"targetUserId", userId}
+                    });
+                } else {
+                    LOG_WARN_JSON("Failed to send message to connection", {
+                        {"targetUserId", userId}
+                    });
                 }
             }
 
@@ -804,6 +832,7 @@ void ChatWebSocketHandler::notifyUserStatusChange(const std::string& userId,
 
 void ChatWebSocketHandler::sendOnlineUsersSnapshot(std::shared_ptr<net::WebSocketConnection> connection) {
     if (!connection) {
+        LOG_WARN_JSON("Cannot send online users snapshot: connection is null", {});
         return;
     }
     auto names = collectOnlineDisplayNames();
@@ -811,7 +840,11 @@ void ChatWebSocketHandler::sendOnlineUsersSnapshot(std::shared_ptr<net::WebSocke
         {"type", "online_users"},
         {"users", names}
     };
-    connection->sendText(snapshot.dump());
+    if (!connection->sendText(snapshot.dump())) {
+      LOG_WARN_JSON("Failed to send online users snapshot", {
+          {"connectionId", connection->getId()}
+      });
+    }
 }
 
 std::vector<std::string> ChatWebSocketHandler::collectOnlineDisplayNames() const {
@@ -838,25 +871,34 @@ std::vector<std::string> ChatWebSocketHandler::collectOnlineDisplayNames() const
 }
 
 void ChatWebSocketHandler::handleHeartbeat(const std::string& userId, const std::string& connectionId) {
-    std::lock_guard<std::mutex> lock(connectionsMutex_);
+    std::shared_ptr<net::WebSocketConnection> wsConn;
+    {
+        std::lock_guard<std::mutex> lock(connectionsMutex_);
 
-    auto uit = userConnections_.find(userId);
-    if (uit != userConnections_.end()) {
-        auto cit = uit->second.find(connectionId);
-        if (cit != uit->second.end() && cit->second) {
-            cit->second->lastHeartbeat = std::chrono::steady_clock::now();
-
-            nlohmann::json pong;
-            pong["type"] = "system";
-            pong["action"] = "pong";
-            if (cit->second->wsConnection) {
-                cit->second->wsConnection->sendText(pong.dump());
+        auto uit = userConnections_.find(userId);
+        if (uit != userConnections_.end()) {
+            auto cit = uit->second.find(connectionId);
+            if (cit != uit->second.end() && cit->second) {
+                cit->second->lastHeartbeat = std::chrono::steady_clock::now();
+                wsConn = cit->second->wsConnection;
             }
         }
     }
+
+    // pong 发送在锁外进行，避免网络 I/O 阻塞连接表
+    if (wsConn) {
+        nlohmann::json pong;
+        pong["type"] = "system";
+        pong["action"] = "pong";
+        wsConn->sendText(pong.dump());
+    }
 }
 
-void ChatWebSocketHandler::handleUserAuth(std::shared_ptr<net::WebSocketConnection> connection, 
+void ChatWebSocketHandler::setSecurityService(std::shared_ptr<base::SecurityService> securityService) {
+    securityService_ = std::move(securityService);
+}
+
+void ChatWebSocketHandler::handleUserAuth(std::shared_ptr<net::WebSocketConnection> connection,
                                           const nlohmann::json& authData) {
     std::string userId = authData.value("userId", "");
     std::string displayName = authData.value("displayName", "");
@@ -909,7 +951,46 @@ void ChatWebSocketHandler::handleUserAuth(std::shared_ptr<net::WebSocketConnecti
         return;
     }
     
-    // TODO: 验证token的合法性（这里暂时简化，实际应该调用认证服务）
+    // 验证 token 合法性：配置了 SecurityService 时以 token 中的身份为准，
+    // 防止客户端伪造 userId 冒充他人
+    if (securityService_) {
+        if (token.empty()) {
+            LOG_WARN_JSON("Authentication rejected: token required", {
+                {"connectionId", connection->getId()}
+            });
+            nlohmann::json response;
+            response["type"] = "system";
+            response["action"] = "auth_failed";
+            response["message"] = "Token required";
+            connection->sendText(response.dump());
+            return;
+        }
+
+        auto [authResult, session] = securityService_->validateToken(token);
+        if (authResult != base::SecurityService::AuthResult::Success || !session) {
+            LOG_WARN_JSON("Authentication rejected: invalid token", {
+                {"connectionId", connection->getId()},
+                {"claimedUserId", userId}
+            });
+            nlohmann::json response;
+            response["type"] = "system";
+            response["action"] = "auth_failed";
+            response["message"] = "Invalid or expired token";
+            connection->sendText(response.dump());
+            return;
+        }
+
+        // 以 token 声明的身份为准，客户端上报的 userId 仅作参考
+        userId = session->userId;
+        if (displayName.empty()) {
+            displayName = session->username;
+        }
+    } else {
+        LOG_WARN_JSON("Auth accepted without token validation: SecurityService not configured", {
+            {"connectionId", connection->getId()},
+            {"userId", userId}
+        });
+    }
     
     // 注册用户连接
     bool success = registerUserConnection(userId, connection, displayName);

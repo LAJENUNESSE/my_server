@@ -161,7 +161,7 @@ std::vector<SessionInfo> ChatSessionService::getUserSessions(const std::string& 
             LIMIT $2 OFFSET $3
         )";
 
-        auto result = databaseService_->executeQuery(sql);
+        auto result = databaseService_->executeQuery(sql, {userId, std::to_string(limit), std::to_string(offset)});
         
         if (result.is_array()) {
             for (const auto& row : result) {
@@ -239,7 +239,7 @@ std::string ChatSessionService::createOrUpdateSession(const std::string& userId,
         
         // 检查会话是否已存在
         std::string checkSql = "SELECT session_id FROM chat_sessions WHERE user_id = $1 AND participant_id = $2 AND type = $3";
-        auto result = databaseService_->executeQuery(checkSql);
+        auto result = databaseService_->executeQuery(checkSql, {userId, participantId, std::to_string(static_cast<int>(type))});
         
         auto now = std::chrono::system_clock::now();
         
@@ -251,7 +251,7 @@ std::string ChatSessionService::createOrUpdateSession(const std::string& userId,
                 WHERE user_id = $1 AND participant_id = $2 AND type = $3
             )";
             
-            databaseService_->executeUpdate(updateSql);
+            databaseService_->executeUpdate(updateSql, {userId, participantId, std::to_string(static_cast<int>(type))});
             
             LOG_INFO_JSON("Updated existing session", {
                 {"component", "ChatSessionService"},
@@ -270,7 +270,7 @@ std::string ChatSessionService::createOrUpdateSession(const std::string& userId,
                 VALUES ($1, $2, $3, $4, 0, 0, false, NOW(), NOW(), '{}')
             )";
             
-            databaseService_->executeUpdate(insertSql);
+            databaseService_->executeUpdate(insertSql, {sessionId, userId, std::to_string(static_cast<int>(type)), participantId});
             
             // 更新统计
             {
@@ -328,7 +328,7 @@ bool ChatSessionService::updateSessionLastMessage(const std::string& sessionId,
             WHERE session_id = $5
         )";
         
-        int affected = databaseService_->executeUpdate(sql);
+        int affected = databaseService_->executeUpdate(sql, {messageId, content, senderId, senderId, sessionId});
         
         if (affected > 0) {
             // 清除缓存
@@ -371,7 +371,7 @@ bool ChatSessionService::markSessionAsRead(const std::string& userId, const std:
             WHERE user_id = $1 AND session_id = $2
         )";
         
-        int affected = databaseService_->executeUpdate(sql);
+        int affected = databaseService_->executeUpdate(sql, {userId, sessionId});
         
         if (affected > 0) {
             // 清除缓存
@@ -420,7 +420,7 @@ bool ChatSessionService::setSessionStatus(const std::string& userId, const std::
             WHERE user_id = $2 AND session_id = $3
         )";
         
-        int affected = databaseService_->executeUpdate(sql);
+        int affected = databaseService_->executeUpdate(sql, {std::to_string(static_cast<int>(status)), userId, sessionId});
         
         if (affected > 0) {
             // 清除缓存
@@ -463,7 +463,7 @@ bool ChatSessionService::pinSession(const std::string& userId, const std::string
             WHERE user_id = $2 AND session_id = $3
         )";
         
-        int affected = databaseService_->executeUpdate(sql);
+        int affected = databaseService_->executeUpdate(sql, {pinned ? "true" : "false", userId, sessionId});
         
         if (affected > 0) {
             // 清除缓存
@@ -502,7 +502,7 @@ bool ChatSessionService::deleteSession(const std::string& userId, const std::str
     try {
         std::string sql = "DELETE FROM chat_sessions WHERE user_id = $1 AND session_id = $2";
         
-        int affected = databaseService_->executeUpdate(sql);
+        int affected = databaseService_->executeUpdate(sql, {userId, sessionId});
         
         if (affected > 0) {
             // 清除缓存
@@ -564,7 +564,7 @@ std::vector<SessionInfo> ChatSessionService::searchSessions(const std::string& u
         )";
 
         std::string searchPattern = "%" + keyword + "%";
-        auto result = databaseService_->executeQuery(sql);
+        auto result = databaseService_->executeQuery(sql, {userId, searchPattern, std::to_string(limit)});
         
         if (result.is_array()) {
             for (const auto& row : result) {
@@ -609,7 +609,7 @@ std::optional<SessionInfo> ChatSessionService::getSessionInfo(const std::string&
             WHERE s.user_id = $1 AND s.session_id = $2
         )";
 
-        auto result = databaseService_->executeQuery(sql);
+        auto result = databaseService_->executeQuery(sql, {userId, sessionId});
         
         if (result.is_array() && !result.empty()) {
             return SessionInfo::fromJson(result[0]);
@@ -634,7 +634,7 @@ int ChatSessionService::getTotalUnreadCount(const std::string& userId) {
 
     try {
         std::string sql = "SELECT SUM(unread_count) as total FROM chat_sessions WHERE user_id = $1 AND status != 3";
-        auto result = databaseService_->executeQuery(sql);
+        auto result = databaseService_->executeQuery(sql, {userId});
         
         if (result.is_array() && !result.empty() && result[0].contains("total")) {
             return result[0]["total"].get<int>();
@@ -653,13 +653,20 @@ int ChatSessionService::getTotalUnreadCount(const std::string& userId) {
 
 nlohmann::json ChatSessionService::getServiceStats() const {
     std::lock_guard<std::mutex> lock(statsMutex_);
-    
+
+    // sessionCache_ 的写入方使用 sessionCacheMutex_，读取必须用同一把锁
+    std::size_t cacheSize;
+    {
+        std::lock_guard<std::mutex> cacheLock(sessionCacheMutex_);
+        cacheSize = sessionCache_.size();
+    }
+
     return {
         {"initialized", initialized_},
         {"totalSessions", totalSessions_},
         {"activeSessions", activeSessions_},
         {"totalMessages", totalMessages_},
-        {"cacheSize", sessionCache_.size()}
+        {"cacheSize", cacheSize}
     };
 }
 
@@ -667,10 +674,10 @@ int ChatSessionService::cleanupExpiredSessions(int daysBefore) {
     try {
         std::string sql = R"(
             DELETE FROM chat_sessions 
-            WHERE status = 1 AND last_active_time < NOW() - INTERVAL '$1 days'
+            WHERE status = 1 AND last_active_time < NOW() - make_interval(days => $1::int)
         )";
         
-        int affected = databaseService_->executeUpdate(sql);
+        int affected = databaseService_->executeUpdate(sql, {std::to_string(daysBefore)});
         
         if (affected > 0) {
             // 清除缓存
@@ -776,7 +783,7 @@ std::pair<std::string, std::string> ChatSessionService::getParticipantInfo(const
         if (type == SessionType::PRIVATE) {
             // 查询用户信息
             std::string sql = "SELECT name, avatar FROM users WHERE user_id = $1";
-            auto result = databaseService_->executeQuery(sql);
+            auto result = databaseService_->executeQuery(sql, {participantId});
             
             if (result.is_array() && !result.empty()) {
                 std::string name = result[0].value("name", participantId);
@@ -786,7 +793,7 @@ std::pair<std::string, std::string> ChatSessionService::getParticipantInfo(const
         } else {
             // 查询群组信息
             std::string sql = "SELECT group_name, group_avatar FROM chat_groups WHERE group_id = $1";
-            auto result = databaseService_->executeQuery(sql);
+            auto result = databaseService_->executeQuery(sql, {participantId});
             
             if (result.is_array() && !result.empty()) {
                 std::string name = result[0].value("group_name", participantId);

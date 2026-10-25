@@ -182,6 +182,7 @@ std::shared_ptr<base::ServiceContainer> setupServices() {
     // 初始化聊天WebSocket处理器
     auto chatHandler = std::make_shared<chat::ChatWebSocketHandler>();
     chatHandler->setWebSocketManager(webSocketManager);
+    chatHandler->setSecurityService(securityService);
     if (chatHandler->initialize()) {
         webSocketManager->setDefaultCallbacks(chatHandler->getCallbacks());
         container->registerSingleton<chat::ChatWebSocketHandler>(chatHandler);

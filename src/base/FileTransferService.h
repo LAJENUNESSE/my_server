@@ -308,6 +308,8 @@ private:
     // 传输状态缓存
     mutable std::mutex transferCacheMutex_;
     std::unordered_map<std::string, FileTransferInfo> transferCache_;
+    // uploadChunk 的“读取-校验-计数-写回”事务锁，防止并发分片上传丢失更新
+    mutable std::mutex transferUpdateMutex_;
     std::chrono::steady_clock::time_point lastCacheUpdate_;
     
     // 进度回调

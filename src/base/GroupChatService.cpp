@@ -203,9 +203,9 @@ GroupOperationResult GroupChatService::dissolveGroup(const std::string& groupId,
             return GroupOperationResult::PERMISSION_DENIED;
         }
 
-        // 获取所有群组成员用于通知
-        std::string getMembersSql = "SELECT user_id FROM chat_group_members WHERE group_id = '" + groupId + "'";
-        auto membersResult = databaseService_->executeQuery(getMembersSql);
+        // 获取所有群组成员用于通知 - 使用参数化查询防止SQL注入
+        std::string getMembersSql = "SELECT user_id FROM chat_group_members WHERE group_id = $1";
+        auto membersResult = databaseService_->executeQuery(getMembersSql, std::vector<std::string>{groupId});
         
         std::vector<std::string> memberIds;
         if (!membersResult.empty()) {
@@ -216,13 +216,13 @@ GroupOperationResult GroupChatService::dissolveGroup(const std::string& groupId,
             }
         }
 
-        // 删除群组成员
-        std::string deleteMembersSql = "DELETE FROM chat_group_members WHERE group_id = '" + groupId + "'";
-        databaseService_->executeUpdate(deleteMembersSql);
+        // 删除群组成员 - 使用参数化查询防止SQL注入
+        std::string deleteMembersSql = "DELETE FROM chat_group_members WHERE group_id = $1";
+        databaseService_->executeUpdate(deleteMembersSql, std::vector<std::string>{groupId});
 
-        // 删除群组
-        std::string deleteGroupSql = "DELETE FROM chat_groups WHERE group_id = '" + groupId + "'";
-        int result = databaseService_->executeUpdate(deleteGroupSql);
+        // 删除群组 - 使用参数化查询防止SQL注入
+        std::string deleteGroupSql = "DELETE FROM chat_groups WHERE group_id = $1";
+        int result = databaseService_->executeUpdate(deleteGroupSql, std::vector<std::string>{groupId});
 
         if (result > 0) {
             // 通知所有成员群组已解散
@@ -370,10 +370,10 @@ MessageSendResult GroupChatService::sendGroupMessage(const std::string& groupId,
                 std::chrono::system_clock::now().time_since_epoch()).count()}
         };
 
-        // 获取群组成员并分发消息
-        std::string membersSql = "SELECT user_id FROM chat_group_members WHERE group_id = '" + groupId + "' AND user_id != '" + senderId + "'";
-        
-        auto result = databaseService_->executeQuery(membersSql);
+        // 获取群组成员并分发消息 - 使用参数化查询防止SQL注入
+        std::string membersSql = "SELECT user_id FROM chat_group_members WHERE group_id = $1 AND user_id != $2";
+
+        auto result = databaseService_->executeQuery(membersSql, std::vector<std::string>{groupId, senderId});
         std::vector<std::string> memberIds;
         
         if (!result.empty()) {
@@ -479,6 +479,11 @@ MessageSendResult GroupChatService::sendGroupMessage(const std::string& groupId,
             {"successCount", successCount}
         });
 
+        // 群内没有其他成员属于正常情况（消息已持久化）；仅当有成员但全部投递失败才视为发送失败
+        if (!memberIds.empty() && successCount == 0) {
+            return MessageSendResult::WEBSOCKET_ERROR;
+        }
+
         return MessageSendResult::SUCCESS;
 
     } catch (const std::exception& e) {
@@ -501,16 +506,17 @@ std::vector<GroupInfo> GroupChatService::getUserGroups(const std::string& userId
     }
 
     try {
+        // 使用参数化查询防止SQL注入
         std::string sql = R"(
-            SELECT g.group_id, g.group_name, g.description, g.owner_id, g.create_time, 
+            SELECT g.group_id, g.group_name, g.description, g.owner_id, g.create_time,
                    g.max_members, g.is_public, g.settings, gm.role
             FROM chat_groups g
             INNER JOIN chat_group_members gm ON g.group_id = gm.group_id
-            WHERE gm.user_id = ')" + userId + R"('
+            WHERE gm.user_id = $1
             ORDER BY g.create_time DESC
         )";
-        
-        auto result = databaseService_->executeQuery(sql);
+
+        auto result = databaseService_->executeQuery(sql, std::vector<std::string>{userId});
         if (!result.empty()) {
             for (const auto& row : result) {
                 GroupInfo info;
@@ -577,10 +583,10 @@ GroupOperationResult GroupChatService::leaveGroup(const std::string& groupId, co
             return GroupOperationResult::PERMISSION_DENIED;
         }
 
-        // 从群组中移除用户
-        std::string sql = "DELETE FROM chat_group_members WHERE group_id = '" + groupId + "' AND user_id = '" + userId + "'";
-        
-        int result = databaseService_->executeUpdate(sql);
+        // 从群组中移除用户 - 使用参数化查询防止SQL注入
+        std::string sql = "DELETE FROM chat_group_members WHERE group_id = $1 AND user_id = $2";
+
+        int result = databaseService_->executeUpdate(sql, std::vector<std::string>{groupId, userId});
 
         if (result > 0) {
             // 通知群组成员用户离开
@@ -622,9 +628,10 @@ std::optional<GroupInfo> GroupChatService::getGroupInfo(const std::string& group
     }
 
     try {
-        std::string sql = "SELECT * FROM chat_groups WHERE group_id = '" + groupId + "'";
-        
-        auto result = databaseService_->executeQuery(sql);
+        // 使用参数化查询防止SQL注入
+        std::string sql = "SELECT * FROM chat_groups WHERE group_id = $1";
+
+        auto result = databaseService_->executeQuery(sql, std::vector<std::string>{groupId});
         if (!result.empty() && !result[0].empty()) {
             const auto& row = result[0];
             GroupInfo info;
@@ -681,9 +688,10 @@ std::vector<GroupMember> GroupChatService::getGroupMembers(const std::string& gr
             return members;
         }
 
-        std::string sql = "SELECT gm.user_id, gm.role, gm.join_time FROM chat_group_members gm WHERE gm.group_id = '" + groupId + "' ORDER BY gm.join_time ASC";
-        
-        auto result = databaseService_->executeQuery(sql);
+        // 使用参数化查询防止SQL注入
+        std::string sql = "SELECT gm.user_id, gm.role, gm.join_time FROM chat_group_members gm WHERE gm.group_id = $1 ORDER BY gm.join_time ASC";
+
+        auto result = databaseService_->executeQuery(sql, std::vector<std::string>{groupId});
         if (!result.empty()) {
             for (const auto& row : result) {
                 GroupMember member;
@@ -721,9 +729,11 @@ std::vector<GroupInfo> GroupChatService::searchPublicGroups(const std::string& k
     }
 
     try {
-        std::string sql = "SELECT * FROM chat_groups WHERE is_public = true AND (group_name LIKE '%" + keyword + "%' OR description LIKE '%" + keyword + "%') ORDER BY create_time DESC LIMIT " + std::to_string(limit);
-        
-        auto result = databaseService_->executeQuery(sql);
+        // 使用参数化查询防止SQL注入（LIKE 通配符保留在参数值内）
+        std::string likePattern = "%" + keyword + "%";
+        std::string sql = "SELECT * FROM chat_groups WHERE is_public = true AND (group_name LIKE $1 OR description LIKE $2) ORDER BY create_time DESC LIMIT " + std::to_string(limit);
+
+        auto result = databaseService_->executeQuery(sql, std::vector<std::string>{likePattern, likePattern});
         if (!result.empty()) {
             for (const auto& row : result) {
                 GroupInfo info;
@@ -794,10 +804,10 @@ GroupOperationResult GroupChatService::kickMember(const std::string& groupId,
             return GroupOperationResult::PERMISSION_DENIED;
         }
 
-        // 执行踢出操作
-        std::string sql = "DELETE FROM chat_group_members WHERE group_id = '" + groupId + "' AND user_id = '" + targetUserId + "'";
-        
-        int result = databaseService_->executeUpdate(sql);
+        // 执行踢出操作 - 使用参数化查询防止SQL注入
+        std::string sql = "DELETE FROM chat_group_members WHERE group_id = $1 AND user_id = $2";
+
+        int result = databaseService_->executeUpdate(sql, std::vector<std::string>{groupId, targetUserId});
 
         if (result > 0) {
             // 通知被踢出的用户
@@ -872,10 +882,10 @@ GroupOperationResult GroupChatService::setMemberRole(const std::string& groupId,
             return GroupOperationResult::PERMISSION_DENIED;
         }
 
-        // 更新用户角色
-        std::string sql = "UPDATE chat_group_members SET role = '" + groupRoleToString(newRole) + "' WHERE group_id = '" + groupId + "' AND user_id = '" + targetUserId + "'";
-        
-        int result = databaseService_->executeUpdate(sql);
+        // 更新用户角色 - 使用参数化查询防止SQL注入
+        std::string sql = "UPDATE chat_group_members SET role = $1 WHERE group_id = $2 AND user_id = $3";
+
+        int result = databaseService_->executeUpdate(sql, std::vector<std::string>{groupRoleToString(newRole), groupId, targetUserId});
 
         if (result > 0) {
             // 通知群组成员角色变更
@@ -937,16 +947,18 @@ std::vector<ChatMessage> GroupChatService::getGroupMessageHistory(const std::str
             return messages;
         }
 
-        // 构建查询SQL
-        std::string sql = "SELECT * FROM chat_messages WHERE group_id = '" + groupId + "'";
-        
+        // 构建查询SQL - 使用参数化查询防止SQL注入
+        std::string sql = "SELECT * FROM chat_messages WHERE group_id = $1";
+        std::vector<std::string> params = {groupId};
+
         if (!beforeMessageId.empty()) {
-            sql += " AND message_id < '" + beforeMessageId + "'";
+            sql += " AND message_id < $2";
+            params.push_back(beforeMessageId);
         }
-        
+
         sql += " ORDER BY timestamp DESC LIMIT " + std::to_string(limit);
-        
-        auto result = databaseService_->executeQuery(sql);
+
+        auto result = databaseService_->executeQuery(sql, params);
         if (!result.empty()) {
             for (const auto& row : result) {
                 ChatMessage message;
@@ -1025,9 +1037,10 @@ std::optional<GroupRole> GroupChatService::getUserRoleInGroup(const std::string&
     }
 
     try {
-        std::string sql = "SELECT role FROM chat_group_members WHERE group_id = '" + groupId + "' AND user_id = '" + userId + "'";
-        
-        auto result = databaseService_->executeQuery(sql);
+        // 使用参数化查询防止SQL注入
+        std::string sql = "SELECT role FROM chat_group_members WHERE group_id = $1 AND user_id = $2";
+
+        auto result = databaseService_->executeQuery(sql, std::vector<std::string>{groupId, userId});
         if (!result.empty() && !result[0].empty()) {
             std::string roleStr = result[0].value("role", "");
             if (!roleStr.empty()) {
@@ -1068,9 +1081,10 @@ int GroupChatService::getGroupMemberCount(const std::string& groupId) {
     }
 
     try {
-        std::string sql = "SELECT COUNT(*) as count FROM chat_group_members WHERE group_id = '" + groupId + "'";
-        
-        auto result = databaseService_->executeQuery(sql);
+        // 使用参数化查询防止SQL注入
+        std::string sql = "SELECT COUNT(*) as count FROM chat_group_members WHERE group_id = $1";
+
+        auto result = databaseService_->executeQuery(sql, std::vector<std::string>{groupId});
         if (!result.empty() && !result[0].empty()) {
             return result[0].value("count", 0);
         }
@@ -1163,33 +1177,15 @@ void GroupChatService::notifyGroupMembers(const std::string& groupId,
                                          const nlohmann::json& notification,
                                          const std::string& excludeUserId) {
     try {
-        std::string sql = excludeUserId.empty() ?
-            "SELECT user_id FROM chat_group_members WHERE group_id = '" + groupId + "'" :
-            "SELECT user_id FROM chat_group_members WHERE group_id = '" + groupId + "' AND user_id != '" + excludeUserId + "'";
-        
-        auto result = databaseService_->executeQuery(sql);
-        
-        if (!result.empty()) {
-            for (const auto& row : result) {
-                if (row.contains("user_id")) {
-                    std::string userId = row["user_id"].get<std::string>();
-                    if (!userId.empty()) {
-                        try {
-                            ChatMessage notifyMessage;
-                            notifyMessage.content = notification.dump();
-                            notifyMessage.type = ChatMessageType::SYSTEM;
-                            webSocketHandler_->sendMessageToUser(userId, notifyMessage);
-                        } catch (const std::exception& e) {
-                            LOG_WARN_JSON("Failed to notify group member", {
-                                {"component", "GroupChatService"},
-                                {"groupId", groupId},
-                                {"userId", userId},
-                                {"error", e.what()}
-                            });
-                        }
-                    }
-                }
-            }
+        // 使用参数化查询防止SQL注入
+        if (!excludeUserId.empty()) {
+            std::string sql = "SELECT user_id FROM chat_group_members WHERE group_id = $1 AND user_id != $2";
+            auto result = databaseService_->executeQuery(sql, std::vector<std::string>{groupId, excludeUserId});
+            deliverGroupNotifications(groupId, result, notification);
+        } else {
+            std::string sql = "SELECT user_id FROM chat_group_members WHERE group_id = $1";
+            auto result = databaseService_->executeQuery(sql, std::vector<std::string>{groupId});
+            deliverGroupNotifications(groupId, result, notification);
         }
 
     } catch (const std::exception& e) {
@@ -1198,6 +1194,35 @@ void GroupChatService::notifyGroupMembers(const std::string& groupId,
             {"error", e.what()},
             {"groupId", groupId}
         });
+    }
+}
+
+void GroupChatService::deliverGroupNotifications(const std::string& groupId,
+                                                 const nlohmann::json& result,
+                                                 const nlohmann::json& notification) {
+    if (result.empty()) {
+        return;
+    }
+
+    for (const auto& row : result) {
+        if (row.contains("user_id")) {
+            std::string userId = row["user_id"].get<std::string>();
+            if (!userId.empty()) {
+                try {
+                    ChatMessage notifyMessage;
+                    notifyMessage.content = notification.dump();
+                    notifyMessage.type = ChatMessageType::SYSTEM;
+                    webSocketHandler_->sendMessageToUser(userId, notifyMessage);
+                } catch (const std::exception& e) {
+                    LOG_WARN_JSON("Failed to notify group member", {
+                        {"component", "GroupChatService"},
+                        {"groupId", groupId},
+                        {"userId", userId},
+                        {"error", e.what()}
+                    });
+                }
+            }
+        }
     }
 }
 
