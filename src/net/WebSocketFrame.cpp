@@ -56,6 +56,11 @@ int WebSocketFrameParser::parseFrame(const uint8_t* data, size_t length) {
             return -1;
         }
 
+        if (consumed == 0) {
+            // 成功返回但未消费任何字节：数据不足，等待更多数据
+            break;
+        }
+
         totalConsumed += consumed;
     }
 
@@ -81,6 +86,22 @@ bool WebSocketFrameParser::parseHeader(const uint8_t* data, size_t length, size_
     uint8_t secondByte = data[1];
     frame_.masked = (secondByte & 0x80) != 0;
     uint8_t payloadLen = secondByte & 0x7F;
+
+    // RFC 6455 服务器端校验：未协商扩展时 RSV 必须为 0，客户端帧必须掩码
+    if (frame_.rsv1 || frame_.rsv2 || frame_.rsv3 || !frame_.masked) {
+        setState(ParseState::ERROR);
+        return false;
+    }
+
+    WebSocketOpcode opcode = frame_.opcode;
+    bool isControlFrame = (opcode == WebSocketOpcode::CLOSE ||
+                           opcode == WebSocketOpcode::PING ||
+                           opcode == WebSocketOpcode::PONG);
+    // 控制帧载荷不得超过 125 字节，且不允许分片
+    if (isControlFrame && (payloadLen > 125 || frame_.fin == 0)) {
+        setState(ParseState::ERROR);
+        return false;
+    }
 
     consumed = 2;
 
@@ -108,6 +129,13 @@ bool WebSocketFrameParser::parsePayloadLength(const uint8_t* data, size_t length
     frame_.payloadLength = 0;
     for (size_t i = 0; i < bytesNeeded_; ++i) {
         frame_.payloadLength = (frame_.payloadLength << 8) | data[i];
+    }
+
+    // 防御超大载荷导致的内存耗尽（单帧上限 16MB）
+    constexpr uint64_t kMaxPayloadLength = 16 * 1024 * 1024;
+    if (frame_.payloadLength > kMaxPayloadLength) {
+        setState(ParseState::ERROR);
+        return false;
     }
 
     consumed = bytesNeeded_;

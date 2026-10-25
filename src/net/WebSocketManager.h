@@ -184,8 +184,13 @@ private:
     WebSocketCallbacks callbacks_;                    // 回调函数
     std::unordered_map<std::string, std::string> userData_; // 用户自定义数据
     mutable std::mutex userDataMutex_;                // 用户数据锁
+    // 分片消息重组状态（RFC 6455 §5.4）
+    bool fragmenting_ = false;                         // 是否处于分片消息接收中
+    WebSocketMessageType fragmentType_ = WebSocketMessageType::TEXT; // 首帧类型
+    std::string fragmentBuffer_;                       // 已收到的分片载荷
 
     void processFrame(const WebSocketFrame& frame);
+    void deliverMessage(WebSocketMessageType type, const std::string& payload);
     bool sendFrame(const std::vector<uint8_t>& frameData);
     void handleCloseFrame(const WebSocketFrame& frame);
     void handlePingFrame(const WebSocketFrame& frame);

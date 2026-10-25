@@ -22,8 +22,14 @@ WebSocketConnection::WebSocketConnection(std::shared_ptr<TcpConnection> tcpConn)
 }
 
 WebSocketConnection::~WebSocketConnection() {
-    if (state_ != WebSocketState::CLOSED) {
-        close(WebSocketCloseCode::GOING_AWAY, "Connection destroyed");
+    // 析构时不能调用 close()：close() 内部会 shared_from_this()，
+    // 对正在析构的对象调用会抛 bad_weak_ptr。这里只同步发送 close 帧并关闭 TCP。
+    if (tcpConnection_ && state_ != WebSocketState::CLOSED) {
+        auto frameData = WebSocketFrameBuilder::buildCloseFrame(
+            WebSocketCloseCode::GOING_AWAY, "Connection destroyed", false);
+        std::string data(frameData.begin(), frameData.end());
+        tcpConnection_->send(data);
+        tcpConnection_->shutdown();
     }
 }
 
@@ -109,17 +115,36 @@ std::string WebSocketConnection::getPeerAddress() const {
 
 void WebSocketConnection::processFrame(const WebSocketFrame& frame) {
     switch (frame.opcode) {
-        case WebSocketOpcode::TEXT: {
-            if (callbacks_.onMessage) {
-                WebSocketMessage msg(WebSocketMessageType::TEXT, frame.payload);
-                callbacks_.onMessage(shared_from_this(), msg);
+        case WebSocketOpcode::TEXT:
+        case WebSocketOpcode::BINARY: {
+            WebSocketMessageType type = (frame.opcode == WebSocketOpcode::TEXT)
+                                            ? WebSocketMessageType::TEXT
+                                            : WebSocketMessageType::BINARY;
+            if (fragmenting_) {
+                // 分片消息未结束又收到新数据帧，违反 RFC 6455 §5.4
+                close(WebSocketCloseCode::PROTOCOL_ERROR, "New data frame during fragmented message");
+                break;
             }
+            if (!frame.fin) {
+                // 分片消息首帧：缓存，等待 CONTINUATION
+                fragmenting_ = true;
+                fragmentType_ = type;
+                fragmentBuffer_.assign(frame.payload.begin(), frame.payload.end());
+                break;
+            }
+            deliverMessage(type, std::string(frame.payload.begin(), frame.payload.end()));
             break;
         }
-        case WebSocketOpcode::BINARY: {
-            if (callbacks_.onMessage) {
-                WebSocketMessage msg(WebSocketMessageType::BINARY, frame.payload);
-                callbacks_.onMessage(shared_from_this(), msg);
+        case WebSocketOpcode::CONTINUATION: {
+            if (!fragmenting_) {
+                close(WebSocketCloseCode::PROTOCOL_ERROR, "CONTINUATION without fragmented message");
+                break;
+            }
+            fragmentBuffer_.append(frame.payload.begin(), frame.payload.end());
+            if (frame.fin) {
+                fragmenting_ = false;
+                deliverMessage(fragmentType_, std::move(fragmentBuffer_));
+                fragmentBuffer_.clear();
             }
             break;
         }
@@ -143,6 +168,13 @@ void WebSocketConnection::processFrame(const WebSocketFrame& frame) {
     }
 }
 
+void WebSocketConnection::deliverMessage(WebSocketMessageType type, const std::string& payload) {
+    if (callbacks_.onMessage) {
+        WebSocketMessage msg(type, payload);
+        callbacks_.onMessage(shared_from_this(), msg);
+    }
+}
+
 bool WebSocketConnection::sendFrame(const std::vector<uint8_t>& frameData) {
     if (!tcpConnection_ || !tcpConnection_->connected()) {
         return false;
@@ -156,19 +188,28 @@ bool WebSocketConnection::sendFrame(const std::vector<uint8_t>& frameData) {
 void WebSocketConnection::handleCloseFrame(const WebSocketFrame& frame) {
     WebSocketCloseCode code = WebSocketCloseCode::NORMAL_CLOSURE;
     std::string reason;
-    
+
     if (frame.payload.size() >= 2) {
         uint16_t codeValue = (static_cast<uint16_t>(frame.payload[0]) << 8) |
                             static_cast<uint16_t>(frame.payload[1]);
         code = static_cast<WebSocketCloseCode>(codeValue);
-        
+
         if (frame.payload.size() > 2) {
             reason = std::string(frame.payload.begin() + 2, frame.payload.end());
         }
     }
-    
+
+    // RFC 6455 §5.5.1：收到 close 帧后必须回送 close 帧并关闭底层 TCP
+    if (state_ != WebSocketState::CLOSED) {
+        auto frameData = WebSocketFrameBuilder::buildCloseFrame(code, reason, false);
+        sendFrame(frameData);
+    }
     setState(WebSocketState::CLOSED);
-    
+
+    if (tcpConnection_) {
+        tcpConnection_->shutdown();
+    }
+
     if (callbacks_.onClose) {
         callbacks_.onClose(shared_from_this(), code, reason);
     }

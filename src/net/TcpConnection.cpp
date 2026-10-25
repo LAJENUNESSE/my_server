@@ -48,6 +48,8 @@ void TcpConnection::connectEstablished()
     if (ssl_)
     {
         setState(kHandshaking);
+        // SSL 连接同样需要 tie，防止 TcpConnection 在 Channel 事件到达前被销毁导致 use-after-free
+        channel_->tie(shared_from_this());
         handleHandshake();
     }
     else
@@ -71,6 +73,9 @@ void TcpConnection::handleHandshake()
         {
             channel_->disableWriting();
         }
+        // 握手完成必须确保注册可读事件：ClientHello 常在 connectEstablished 前到达，
+        // SSL_accept 立即成功时 events_ 仍为 0，不注册则连接永远收不到新事件
+        channel_->enableReading();
         if (connectionCallback_)
         {
             connectionCallback_(shared_from_this());
@@ -247,7 +252,7 @@ void TcpConnection::handleWrite()
     {
         handleHandshake();
     }
-    else if (state_ == kConnected)
+    else if (state_ == kConnected || state_ == kWebSocket)
     {
         if (channel_->isWriting())
         {
@@ -278,7 +283,24 @@ void TcpConnection::handleWrite()
             }
             else
             {
-                spdlog::error("TcpConnection::handleWrite error");
+                bool hardError = false;
+                if (ssl_)
+                {
+                    int sslErr = SSL_get_error(ssl_.get(), static_cast<int>(n));
+                    hardError = (sslErr != SSL_ERROR_WANT_WRITE && sslErr != SSL_ERROR_WANT_READ);
+                }
+                else
+                {
+                    hardError = (errno != EAGAIN && errno != EWOULDBLOCK);
+                }
+
+                if (hardError)
+                {
+                    // 写硬错误：停止 EPOLLOUT 轮询并关闭连接，避免水平触发下的忙循环
+                    channel_->disableWriting();
+                    spdlog::error("TcpConnection::handleWrite hard error, closing connection name:{}", name_);
+                    handleClose();
+                }
             }
         }
     }
@@ -286,7 +308,8 @@ void TcpConnection::handleWrite()
 
 void TcpConnection::send(const std::string &buf)
 {
-    if (state_ == kConnected)
+    // WebSocket 连接在握手完成后状态为 kWebSocket，其出站帧也走本路径
+    if (state_ == kConnected || state_ == kWebSocket)
     {
         if (loop_->isInLoopThread())
         {
@@ -295,8 +318,8 @@ void TcpConnection::send(const std::string &buf)
         else
         {
             // 【关键修复】使用 lambda 捕获 string 的值，保证生命周期安全
-            loop_->runInLoop([this, buf_copy = buf]()
-                             { this->sendInLoop(buf_copy.c_str(), buf_copy.size()); });
+            loop_->runInLoop([self = shared_from_this(), buf_copy = buf]()
+                             { self->sendInLoop(buf_copy.c_str(), buf_copy.size()); });
         }
     }
 }
@@ -331,10 +354,26 @@ void TcpConnection::sendInLoop(const void *data, size_t len)
         }
         else
         {
-            nwrote = 0;
-            if ((!ssl_ && errno != EWOULDBLOCK) || (ssl_ && SSL_get_error(ssl_.get(), nwrote) != SSL_ERROR_WANT_WRITE))
+            bool hardError = false;
+            if (ssl_)
             {
-                spdlog::error("TcpConnection::sendInLoop error");
+                // SSL_get_error 需要传入 SSL_write 的原始返回值
+                int sslRet = static_cast<int>(nwrote);
+                int sslErr = SSL_get_error(ssl_.get(), sslRet);
+                hardError = (sslErr != SSL_ERROR_WANT_WRITE && sslErr != SSL_ERROR_WANT_READ);
+            }
+            else
+            {
+                hardError = (errno != EAGAIN && errno != EWOULDBLOCK);
+            }
+
+            nwrote = 0;
+            if (hardError)
+            {
+                // 对端已关闭/连接复位等硬错误，继续缓冲重试只会忙循环
+                spdlog::error("TcpConnection::sendInLoop hard error, closing connection name:{}", name_);
+                handleClose();
+                return;
             }
         }
     }
@@ -379,10 +418,10 @@ void TcpConnection::handleError()
 // ===== 其他函数保持不变 =====
 void TcpConnection::shutdown()
 {
-    if (state_ == kConnected)
+    if (state_ == kConnected || state_ == kWebSocket)
     {
         setState(kDisconnecting);
-        loop_->runInLoop(std::bind(&TcpConnection::shutdownInLoop, this));
+        loop_->runInLoop(std::bind(&TcpConnection::shutdownInLoop, shared_from_this()));
     }
 }
 
@@ -396,7 +435,7 @@ void TcpConnection::shutdownInLoop()
 
 void TcpConnection::connectDestroyed()
 {
-    if (state_ == kConnected || state_ == kHandshaking)
+    if (state_ == kConnected || state_ == kWebSocket || state_ == kHandshaking)
     {
         setState(kDisconnected);
         channel_->disableAll();
