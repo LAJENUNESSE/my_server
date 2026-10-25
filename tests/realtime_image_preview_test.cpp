@@ -5,6 +5,7 @@
 #include "base/StructuredLogger.h"
 #include "base/DatabaseService.h"
 #include "base/Config.h"
+#include <stb_image_write.h>
 #include <memory>
 #include <thread>
 #include <chrono>
@@ -46,11 +47,13 @@ protected:
             std::filesystem::remove(testDbPath);
         }
         
-        // 创建配置对象
-        auto config = std::make_shared<::Config>();
-        auto dbService = std::make_shared<base::DatabaseService>(*config);
-        
-        fileService = std::make_shared<chat::FileTransferService>(dbService, imageService);
+        // 创建配置对象（Config 为单例，构造函数私有）
+        auto& config = ::Config::instance();
+        auto dbService = std::make_shared<base::DatabaseService>(config);
+
+        // FileTransferService 完整签名: (dbService, wsHandler, metricsService, imageService)
+        fileService = std::make_shared<chat::FileTransferService>(
+            dbService, std::make_shared<chat::ChatWebSocketHandler>(), nullptr, imageService);
         ASSERT_TRUE(fileService->initialize());
         
         // 创建预览服务
@@ -98,7 +101,6 @@ protected:
         }
         
         // 写入BMP文件（使用已包含的STB）
-        #include <stb_image_write.h>
         stbi_write_bmp(path.c_str(), width, height, 3, pixels.data());
         
         std::cout << "创建测试图像: " << path << " (" << width << "x" << height << ")" << std::endl;
@@ -362,7 +364,7 @@ TEST_F(RealTimeImagePreviewServiceTest, PreviewResultSerialization) {
     preview.imageInfo.height = 600;
     preview.imageInfo.channels = 3;
     preview.imageInfo.format = "JPEG";
-    preview.imageInfo.fileSizeBytes = 1024000;
+    preview.imageInfo.fileSize = 1024000;
     preview.progress = 100;
     preview.isComplete = true;
     preview.processingTimeMs = 15.5;

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "base/GroupChatService.h"
+#include "base/ChatMessageService.h"
 #include <memory>
 #include <nlohmann/json.hpp>
 
@@ -48,37 +49,64 @@ public:
     nlohmann::json getStatus() {
         return {{"status", "connected"}};
     }
+
+    // 参数化重载：按 SQL 与参数路由，模拟真实数据库行为
+    nlohmann::json executeQuery(const std::string& sql, const std::vector<std::string>& params) override {
+        // 群成员查询（发送消息时获取投递目标）：返回一个可投递的成员
+        if (sql.find("user_id FROM chat_group_members") != std::string::npos) {
+            nlohmann::json data;
+            data["user_id"] = "test_user_2";
+            return nlohmann::json::array({data});
+        }
+        // 单群组查询：仅 test_group_1 / group_ 前缀的生成 ID 存在（供 ErrorHandling 用例区分）
+        if (sql.find("FROM chat_groups WHERE group_id") != std::string::npos && !params.empty()) {
+            const std::string& groupId = params[0];
+            if (groupId == "test_group_1" || groupId.rfind("group_", 0) == 0) {
+                return executeQuery(sql);
+            }
+            return nlohmann::json::array();
+        }
+        return executeQuery(sql);
+    }
+
+    int executeUpdate(const std::string& sql, const std::vector<std::string>& params) override {
+        (void)params;
+        return executeUpdate(sql);
+    }
 };
 
 // GroupChatService 基础测试
-class GroupChatServiceTest : public ::testing::Test {
+class GroupChatServiceSimpleTest : public ::testing::Test {
 protected:
     void SetUp() override {
         dbService = std::make_shared<TestDatabaseService>();
-        chatService = std::make_unique<GroupChatService>(
-            dbService,
-            nullptr, // messageService
-            nullptr  // webSocketHandler  
-        );
+        // GroupChatService 构造函数校验依赖非空，需提供真实的消息服务与 WebSocket 处理器
+        messageService = std::make_shared<ChatMessageService>(dbService, nullptr);
+        wsHandler = std::make_shared<ChatWebSocketHandler>();
+        chatService = std::make_unique<GroupChatService>(dbService, messageService, wsHandler);
     }
 
     void TearDown() override {
         chatService.reset();
+        wsHandler.reset();
+        messageService.reset();
         dbService.reset();
     }
 
     std::shared_ptr<TestDatabaseService> dbService;
+    std::shared_ptr<ChatMessageService> messageService;
+    std::shared_ptr<ChatWebSocketHandler> wsHandler;
     std::unique_ptr<GroupChatService> chatService;
 };
 
 // 测试服务初始化
-TEST_F(GroupChatServiceTest, ServiceInitialization) {
+TEST_F(GroupChatServiceSimpleTest, ServiceInitialization) {
     ASSERT_NE(chatService, nullptr);
     EXPECT_TRUE(dbService->isConnected());
 }
 
 // 测试创建群组
-TEST_F(GroupChatServiceTest, CreateGroup) {
+TEST_F(GroupChatServiceSimpleTest, CreateGroup) {
     std::string groupId = chatService->createGroup(
         "test_user_1",    // ownerId
         "Test Group",     // groupName
@@ -92,7 +120,7 @@ TEST_F(GroupChatServiceTest, CreateGroup) {
 }
 
 // 测试加入群组
-TEST_F(GroupChatServiceTest, JoinGroup) {
+TEST_F(GroupChatServiceSimpleTest, JoinGroup) {
     // 首先创建一个群组
     std::string groupId = chatService->createGroup(
         "test_user_1",
@@ -111,7 +139,7 @@ TEST_F(GroupChatServiceTest, JoinGroup) {
 }
 
 // 测试获取用户群组
-TEST_F(GroupChatServiceTest, GetUserGroups) {
+TEST_F(GroupChatServiceSimpleTest, GetUserGroups) {
     std::vector<GroupInfo> groups = chatService->getUserGroups("test_user_1");
     
     // 至少应该有一些模拟数据
@@ -119,7 +147,7 @@ TEST_F(GroupChatServiceTest, GetUserGroups) {
 }
 
 // 测试发送群组消息
-TEST_F(GroupChatServiceTest, SendGroupMessage) {
+TEST_F(GroupChatServiceSimpleTest, SendGroupMessage) {
     MessageSendResult result = chatService->sendGroupMessage("test_group_1", "test_user_1", "Hello Group!");
     
     // 模拟的数据库总是返回成功
@@ -127,7 +155,7 @@ TEST_F(GroupChatServiceTest, SendGroupMessage) {
 }
 
 // 测试群组信息获取
-TEST_F(GroupChatServiceTest, GetGroupInfo) {
+TEST_F(GroupChatServiceSimpleTest, GetGroupInfo) {
     auto groupInfoOpt = chatService->getGroupInfo("test_group_1");
     
     // 模拟数据应该返回有效的群组信息
@@ -139,7 +167,7 @@ TEST_F(GroupChatServiceTest, GetGroupInfo) {
 }
 
 // 测试群组成员获取
-TEST_F(GroupChatServiceTest, GetGroupMembers) {
+TEST_F(GroupChatServiceSimpleTest, GetGroupMembers) {
     std::vector<GroupMember> members = chatService->getGroupMembers("test_group_1", "test_user_1");
     
     // 应该至少有模拟的成员数据
@@ -147,7 +175,7 @@ TEST_F(GroupChatServiceTest, GetGroupMembers) {
 }
 
 // 测试错误处理
-TEST_F(GroupChatServiceTest, ErrorHandling) {
+TEST_F(GroupChatServiceSimpleTest, ErrorHandling) {
     // 测试无效的群组ID
     GroupOperationResult result = chatService->joinGroup("invalid_group", "test_user_1");
     EXPECT_NE(result, GroupOperationResult::SUCCESS);

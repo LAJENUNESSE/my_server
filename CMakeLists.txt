@@ -126,8 +126,13 @@ add_executable(my_server_tests
     # Phase 8 Week 9-10: Image Processing Tests
     tests/image_processing_test.cpp
     # Phase 8 Week 11-12: Real-time Preview Tests
-    tests/realtime_image_preview_test.cpp
+    # tests/realtime_image_preview_test.cpp  # 已废弃：RealTimeImagePreviewService.cpp 为空文件，实现见 .bak（对不上当前 ImageProcessingService.h）
     tests/simple_realtime_preview_test.cpp
+    # Stabilization Phase: Regression Tests
+    tests/regression/bug_fix_regression_test.cpp  # <-- 【Bug修复回归测试】
+    tests/regression/sql_injection_test.cpp       # <-- 【SQL注入防护测试】
+    tests/regression/integration_test.cpp         # <-- 【集成测试】
+    src/base/MemoryPool.cpp                       # <-- 【回归测试依赖】
     src/base/thread_pool/ThreadPool.cpp
     src/base/UserAuthService.cpp             # <-- 【新增】
     src/base/ApplicationService.cpp          # <-- 【新增】

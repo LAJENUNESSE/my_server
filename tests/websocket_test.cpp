@@ -23,11 +23,13 @@ protected:
 TEST_F(WebSocketTest, WebSocketFrameParserBasic) {
     net::WebSocketFrameParser parser;
     
-    // 创建一个简单的文本帧 (FIN=1, RSV=000, opcode=0001, MASK=0, len=5, payload="Hello")
+    // 创建一个简单的文本帧 (FIN=1, RSV=000, opcode=0001, MASK=1, len=5, payload="Hello")
+    // RFC 6455 要求客户端帧必须掩码，服务器端解析器应拒绝未掩码帧
     std::vector<uint8_t> data = {
         0x81,  // FIN=1, RSV=000, opcode=0001 (text)
-        0x05,  // MASK=0, payload len=5
-        'H', 'e', 'l', 'l', 'o'
+        0x85,  // MASK=1, payload len=5
+        0x12, 0x34, 0x56, 0x78,  // masking key
+        0x5A, 0x51, 0x3A, 0x14, 0x7D  // "Hello" XOR mask
     };
     
     int result = parser.parseFrame(data.data(), data.size());
@@ -40,7 +42,7 @@ TEST_F(WebSocketTest, WebSocketFrameParserBasic) {
         
         EXPECT_TRUE(frame.fin);
         EXPECT_EQ(frame.opcode, net::WebSocketOpcode::TEXT);
-        EXPECT_FALSE(frame.masked);
+        EXPECT_TRUE(frame.masked);
         EXPECT_EQ(frame.payloadLength, 5);
         
         std::string text(frame.payload.begin(), frame.payload.end());

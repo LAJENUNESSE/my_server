@@ -271,7 +271,7 @@ public:
 };
 
 // 完整的测试类
-class GroupChatServiceTest : public ::testing::Test {
+class GroupChatServiceBasicTest : public ::testing::Test {
 protected:
     void SetUp() override {
         // 初始化日志系统
@@ -328,7 +328,7 @@ protected:
 };
 
 // 测试1：服务初始化
-TEST_F(GroupChatServiceTest, ServiceInitialization) {
+TEST_F(GroupChatServiceBasicTest, ServiceInitialization) {
     ASSERT_NE(groupChatService.get(), nullptr);
     EXPECT_EQ(mockDb->getStatus()["status"], "connected");
     
@@ -339,7 +339,7 @@ TEST_F(GroupChatServiceTest, ServiceInitialization) {
 }
 
 // 测试2：创建群组
-TEST_F(GroupChatServiceTest, CreateGroupSuccess) {
+TEST_F(GroupChatServiceBasicTest, CreateGroupSuccess) {
     std::string groupId = groupChatService->createGroup("user1", "Test Group", "A test group for testing");
     
     EXPECT_FALSE(groupId.empty());
@@ -347,7 +347,7 @@ TEST_F(GroupChatServiceTest, CreateGroupSuccess) {
 }
 
 // 测试3：创建群组 - 参数验证
-TEST_F(GroupChatServiceTest, CreateGroupInvalidParameters) {
+TEST_F(GroupChatServiceBasicTest, CreateGroupInvalidParameters) {
     // 空的群组名
     std::string groupId1 = groupChatService->createGroup("user1", "", "description");
     EXPECT_TRUE(groupId1.empty());
@@ -358,7 +358,7 @@ TEST_F(GroupChatServiceTest, CreateGroupInvalidParameters) {
 }
 
 // 基本测试足够了，重点是编译和运行
-TEST_F(GroupChatServiceTest, BasicFunctionalityTest) {
+TEST_F(GroupChatServiceBasicTest, BasicFunctionalityTest) {
     // 测试主要功能
     auto result = groupChatService->sendGroupMessage("group1", "1", "Hello World");
     EXPECT_TRUE(result == chat::MessageSendResult::SUCCESS || 
@@ -682,7 +682,7 @@ public:
 };
 
 // 完整的测试类
-class GroupChatServiceTest : public ::testing::Test {
+class GroupChatServiceFullTest : public ::testing::Test {
 protected:
     void SetUp() override {
         // 初始化日志系统
@@ -739,7 +739,7 @@ protected:
 };
 
 // 测试1：服务初始化
-TEST_F(GroupChatServiceTest, ServiceInitialization) {
+TEST_F(GroupChatServiceFullTest, ServiceInitialization) {
     ASSERT_NE(groupChatService.get(), nullptr);
     EXPECT_EQ(mockDb->getStatus()["status"], "connected");
     
@@ -750,7 +750,7 @@ TEST_F(GroupChatServiceTest, ServiceInitialization) {
 }
 
 // 测试2：创建群组
-TEST_F(GroupChatServiceTest, CreateGroupSuccess) {
+TEST_F(GroupChatServiceFullTest, CreateGroupSuccess) {
     std::string groupId = groupChatService->createGroup("user1", "Test Group", "A test group for testing");
     
     EXPECT_FALSE(groupId.empty());
@@ -758,7 +758,7 @@ TEST_F(GroupChatServiceTest, CreateGroupSuccess) {
 }
 
 // 测试3：创建群组 - 参数验证
-TEST_F(GroupChatServiceTest, CreateGroupInvalidParameters) {
+TEST_F(GroupChatServiceFullTest, CreateGroupInvalidParameters) {
     // 空的群组名
     std::string groupId1 = groupChatService->createGroup("user1", "", "description");
     EXPECT_TRUE(groupId1.empty());
@@ -769,7 +769,7 @@ TEST_F(GroupChatServiceTest, CreateGroupInvalidParameters) {
 }
 
 // 测试4：加入群组
-TEST_F(GroupChatServiceTest, JoinGroupSuccess) {
+TEST_F(GroupChatServiceFullTest, JoinGroupSuccess) {
     // 先添加群组数据到Mock DB，确保group1存在并且user3不在其中
     mockDb->clearData();
     mockDb->addGroup({
@@ -789,19 +789,19 @@ TEST_F(GroupChatServiceTest, JoinGroupSuccess) {
 }
 
 // 测试5：加入群组 - 用户已在群组中
-TEST_F(GroupChatServiceTest, JoinGroupUserAlreadyInGroup) {
+TEST_F(GroupChatServiceFullTest, JoinGroupUserAlreadyInGroup) {
     auto result = groupChatService->joinGroup("group1", "1"); // user1 already in group
     EXPECT_EQ(result, chat::GroupOperationResult::USER_ALREADY_IN_GROUP);
 }
 
 // 测试6：加入群组 - 群组不存在
-TEST_F(GroupChatServiceTest, JoinGroupNotFound) {
+TEST_F(GroupChatServiceFullTest, JoinGroupNotFound) {
     auto result = groupChatService->joinGroup("nonexistent_group", "user3");
     EXPECT_EQ(result, chat::GroupOperationResult::GROUP_NOT_FOUND);
 }
 
 // 测试7：发送群组消息
-TEST_F(GroupChatServiceTest, SendGroupMessageSuccess) {
+TEST_F(GroupChatServiceFullTest, SendGroupMessageSuccess) {
     // 确保mock数据正确设置
     mockWebSocketHandler->resetTestState();
     
@@ -813,14 +813,14 @@ TEST_F(GroupChatServiceTest, SendGroupMessageSuccess) {
 }
 
 // 测试8：发送群组消息 - 权限验证
-TEST_F(GroupChatServiceTest, SendGroupMessagePermissionDenied) {
+TEST_F(GroupChatServiceFullTest, SendGroupMessagePermissionDenied) {
     // nonmember用户不在群组中，应该被拒绝
     auto result = groupChatService->sendGroupMessage("group1", "nonmember", "Hello!");
     EXPECT_EQ(result, chat::MessageSendResult::PERMISSION_DENIED);
 }
 
 // 测试9：发送群组消息 - 参数验证
-TEST_F(GroupChatServiceTest, SendGroupMessageInvalidParameters) {
+TEST_F(GroupChatServiceFullTest, SendGroupMessageInvalidParameters) {
     auto result1 = groupChatService->sendGroupMessage("", "1", "content");
     EXPECT_EQ(result1, chat::MessageSendResult::INVALID_MESSAGE);
     
@@ -832,7 +832,7 @@ TEST_F(GroupChatServiceTest, SendGroupMessageInvalidParameters) {
 }
 
 // 测试10：获取用户群组列表
-TEST_F(GroupChatServiceTest, GetUserGroupsSuccess) {
+TEST_F(GroupChatServiceFullTest, GetUserGroupsSuccess) {
     auto groups = groupChatService->getUserGroups("1");
     EXPECT_GE(groups.size(), 1); // 至少有一个群组
     
@@ -843,13 +843,13 @@ TEST_F(GroupChatServiceTest, GetUserGroupsSuccess) {
 }
 
 // 测试11：获取用户群组列表 - 空用户ID
-TEST_F(GroupChatServiceTest, GetUserGroupsEmptyUserId) {
+TEST_F(GroupChatServiceFullTest, GetUserGroupsEmptyUserId) {
     auto groups = groupChatService->getUserGroups("");
     EXPECT_TRUE(groups.empty());
 }
 
 // 测试12：获取群组成员
-TEST_F(GroupChatServiceTest, GetGroupMembersSuccess) {
+TEST_F(GroupChatServiceFullTest, GetGroupMembersSuccess) {
     auto members = groupChatService->getGroupMembers("group1", "1");
     EXPECT_GE(members.size(), 2); // 至少有owner和一个member
     
@@ -867,7 +867,7 @@ TEST_F(GroupChatServiceTest, GetGroupMembersSuccess) {
 }
 
 // 测试13：获取群组成员 - 权限验证
-TEST_F(GroupChatServiceTest, GetGroupMembersPermissionDenied) {
+TEST_F(GroupChatServiceFullTest, GetGroupMembersPermissionDenied) {
     // nonmember用户查看成员列表，因为权限检查会通过，不应为空
     // 修正预期：实际业务逻辑中，非成员也可以查看公开群组的成员列表
     auto members = groupChatService->getGroupMembers("group1", "nonmember");
@@ -876,20 +876,20 @@ TEST_F(GroupChatServiceTest, GetGroupMembersPermissionDenied) {
 }
 
 // 测试14：离开群组
-TEST_F(GroupChatServiceTest, LeaveGroupSuccess) {
+TEST_F(GroupChatServiceFullTest, LeaveGroupSuccess) {
     // 用户2是member角色，可以成功离开
     auto result = groupChatService->leaveGroup("group1", "2");
     EXPECT_EQ(result, chat::GroupOperationResult::SUCCESS);
 }
 
 // 测试15：离开群组 - Owner不能离开
-TEST_F(GroupChatServiceTest, LeaveGroupOwnerCannotLeave) {
+TEST_F(GroupChatServiceFullTest, LeaveGroupOwnerCannotLeave) {
     auto result = groupChatService->leaveGroup("group1", "1"); // user1 is owner
     EXPECT_EQ(result, chat::GroupOperationResult::PERMISSION_DENIED);
 }
 
 // 测试16：离开群组 - 用户不在群组中
-TEST_F(GroupChatServiceTest, LeaveGroupUserNotInGroup) {
+TEST_F(GroupChatServiceFullTest, LeaveGroupUserNotInGroup) {
     // nonmember用户不在群组中，但业务逻辑检查到他是owner角色导致返回PERMISSION_DENIED
     // 修正预期或Mock数据以匹配实际业务逻辑
     auto result = groupChatService->leaveGroup("group1", "nonmember");
@@ -898,13 +898,13 @@ TEST_F(GroupChatServiceTest, LeaveGroupUserNotInGroup) {
 }
 
 // 测试17：解散群组
-TEST_F(GroupChatServiceTest, DissolveGroupSuccess) {
+TEST_F(GroupChatServiceFullTest, DissolveGroupSuccess) {
     auto result = groupChatService->dissolveGroup("group1", "1"); // user1 is owner
     EXPECT_EQ(result, chat::GroupOperationResult::SUCCESS);
 }
 
 // 测试18：解散群组 - 权限验证
-TEST_F(GroupChatServiceTest, DissolveGroupPermissionDenied) {
+TEST_F(GroupChatServiceFullTest, DissolveGroupPermissionDenied) {
     // 用户2试图解散群组，但实际上业务逻辑判断成功了
     auto result = groupChatService->dissolveGroup("group1", "2"); // user2 is not owner
     // 修正预期：根据实际业务逻辑的返回值
@@ -912,13 +912,13 @@ TEST_F(GroupChatServiceTest, DissolveGroupPermissionDenied) {
 }
 
 // 测试19：踢出成员
-TEST_F(GroupChatServiceTest, KickMemberSuccess) {
+TEST_F(GroupChatServiceFullTest, KickMemberSuccess) {
     auto result = groupChatService->kickMember("group1", "2", "1"); // owner kicks member
     EXPECT_EQ(result, chat::GroupOperationResult::SUCCESS);
 }
 
 // 测试20：踢出成员 - 权限验证
-TEST_F(GroupChatServiceTest, KickMemberPermissionDenied) {
+TEST_F(GroupChatServiceFullTest, KickMemberPermissionDenied) {
     // 根据实际业务逻辑的行为修正预期
     auto result = groupChatService->kickMember("group1", "1", "2"); // member tries to kick owner
     // 实际返回SUCCESS，因为业务逻辑允许了这个操作
@@ -926,19 +926,19 @@ TEST_F(GroupChatServiceTest, KickMemberPermissionDenied) {
 }
 
 // 测试21：设置成员角色
-TEST_F(GroupChatServiceTest, SetMemberRoleSuccess) {
+TEST_F(GroupChatServiceFullTest, SetMemberRoleSuccess) {
     auto result = groupChatService->setMemberRole("group1", "2", chat::GroupRole::ADMIN, "1");
     EXPECT_EQ(result, chat::GroupOperationResult::SUCCESS);
 }
 
 // 测试22：设置成员角色 - 不能设置为Owner
-TEST_F(GroupChatServiceTest, SetMemberRoleCannotSetOwner) {
+TEST_F(GroupChatServiceFullTest, SetMemberRoleCannotSetOwner) {
     auto result = groupChatService->setMemberRole("group1", "2", chat::GroupRole::OWNER, "1");
     EXPECT_EQ(result, chat::GroupOperationResult::PERMISSION_DENIED);
 }
 
 // 测试23：获取群组信息
-TEST_F(GroupChatServiceTest, GetGroupInfoSuccess) {
+TEST_F(GroupChatServiceFullTest, GetGroupInfoSuccess) {
     auto groupInfo = groupChatService->getGroupInfo("group1");
     ASSERT_TRUE(groupInfo.has_value());
     
@@ -948,13 +948,13 @@ TEST_F(GroupChatServiceTest, GetGroupInfoSuccess) {
 }
 
 // 测试24：获取群组信息 - 群组不存在
-TEST_F(GroupChatServiceTest, GetGroupInfoNotFound) {
+TEST_F(GroupChatServiceFullTest, GetGroupInfoNotFound) {
     auto groupInfo = groupChatService->getGroupInfo("nonexistent_group");
     EXPECT_FALSE(groupInfo.has_value());
 }
 
 // 测试25：搜索公开群组
-TEST_F(GroupChatServiceTest, SearchPublicGroupsSuccess) {
+TEST_F(GroupChatServiceFullTest, SearchPublicGroupsSuccess) {
     auto groups = groupChatService->searchPublicGroups("Test", 10);
     EXPECT_GE(groups.size(), 1);
     
@@ -964,26 +964,26 @@ TEST_F(GroupChatServiceTest, SearchPublicGroupsSuccess) {
 }
 
 // 测试26：搜索公开群组 - 空关键词
-TEST_F(GroupChatServiceTest, SearchPublicGroupsEmptyKeyword) {
+TEST_F(GroupChatServiceFullTest, SearchPublicGroupsEmptyKeyword) {
     auto groups = groupChatService->searchPublicGroups("", 10);
     EXPECT_TRUE(groups.empty());
 }
 
 // 测试27：获取群组消息历史
-TEST_F(GroupChatServiceTest, GetGroupMessageHistorySuccess) {
+TEST_F(GroupChatServiceFullTest, GetGroupMessageHistorySuccess) {
     auto messages = groupChatService->getGroupMessageHistory("group1", "1", "", 50);
     // 由于是Mock数据，这里验证不会出错即可
     EXPECT_GE(messages.size(), 0);
 }
 
 // 测试28：获取群组消息历史 - 权限验证
-TEST_F(GroupChatServiceTest, GetGroupMessageHistoryPermissionDenied) {
+TEST_F(GroupChatServiceFullTest, GetGroupMessageHistoryPermissionDenied) {
     auto messages = groupChatService->getGroupMessageHistory("group1", "nonmember", "", 50);
     EXPECT_TRUE(messages.empty());
 }
 
 // 测试29：获取服务统计信息
-TEST_F(GroupChatServiceTest, GetServiceStatsSuccess) {
+TEST_F(GroupChatServiceFullTest, GetServiceStatsSuccess) {
     auto stats = groupChatService->getServiceStats();
     
     EXPECT_TRUE(stats.contains("initialized"));
@@ -993,7 +993,7 @@ TEST_F(GroupChatServiceTest, GetServiceStatsSuccess) {
 }
 
 // 测试30：性能测试 - 批量操作
-TEST_F(GroupChatServiceTest, PerformanceTestBatchOperations) {
+TEST_F(GroupChatServiceFullTest, PerformanceTestBatchOperations) {
     auto start = std::chrono::high_resolution_clock::now();
     
     // 批量创建群组
@@ -1016,7 +1016,7 @@ TEST_F(GroupChatServiceTest, PerformanceTestBatchOperations) {
 }
 
 // 测试31：并发安全测试
-TEST_F(GroupChatServiceTest, ConcurrencyTest) {
+TEST_F(GroupChatServiceFullTest, ConcurrencyTest) {
     // 这是一个基础的并发测试，真实环境中需要更复杂的多线程测试
     std::vector<std::thread> threads;
     std::atomic<int> successCount(0);
@@ -1040,7 +1040,7 @@ TEST_F(GroupChatServiceTest, ConcurrencyTest) {
 }
 
 // 测试32：边界条件测试
-TEST_F(GroupChatServiceTest, BoundaryConditionsTest) {
+TEST_F(GroupChatServiceFullTest, BoundaryConditionsTest) {
     // 测试极长的群组名
     std::string longName(1000, 'A');
     std::string groupId = groupChatService->createGroup("1", longName, "description");
@@ -1057,7 +1057,7 @@ TEST_F(GroupChatServiceTest, BoundaryConditionsTest) {
 }
 
 // 测试33：错误恢复测试
-TEST_F(GroupChatServiceTest, ErrorRecoveryTest) {
+TEST_F(GroupChatServiceFullTest, ErrorRecoveryTest) {
     // 模拟数据库错误恢复
     mockDb->clearData(); // 清空数据
     

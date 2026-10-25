@@ -144,6 +144,17 @@ public:
     nlohmann::json getStatus() override {
         return {{"status", "connected"}, {"type", "mock"}};
     }
+
+    // 参数化重载：委托给无参版本，保持 mock 原有行为
+    nlohmann::json executeQuery(const std::string& sql, const std::vector<std::string>& params) override {
+        (void)params;
+        return executeQuery(sql);
+    }
+
+    int executeUpdate(const std::string& sql, const std::vector<std::string>& params) override {
+        (void)params;
+        return executeUpdate(sql);
+    }
     
     // 测试辅助方法
     void addSession(const nlohmann::json& session) {

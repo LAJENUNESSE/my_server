@@ -141,6 +141,17 @@ public:
             {"active_connections", 2}
         };
     }
+
+    // 参数化重载：委托给无参版本，保持 mock 原有行为
+    nlohmann::json executeQuery(const std::string& sql, const std::vector<std::string>& params) override {
+        (void)params;
+        return executeQuery(sql);
+    }
+
+    int executeUpdate(const std::string& sql, const std::vector<std::string>& params) override {
+        (void)params;
+        return executeUpdate(sql);
+    }
 };
 
 // Mock WebSocket处理器用于文件传输测试
