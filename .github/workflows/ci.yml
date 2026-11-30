@@ -33,6 +33,11 @@ jobs:
     name: 🧪 Build & Test
     runs-on: ubuntu-22.04  # 使用更稳定的Ubuntu版本
     
+    permissions:
+      contents: read
+      checks: write
+      actions: read
+
     steps:
     # ==============================================================================
     # 核心修正：强制进行深度克隆，获取完整的Git历史
